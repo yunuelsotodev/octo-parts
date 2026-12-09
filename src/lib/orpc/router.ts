@@ -1,0 +1,36 @@
+import { implement } from "@orpc/server";
+import { addCartItem, listCarts } from "@/features/cart/transport/cart.handler";
+import { listBrands, listModels } from "@/features/catalog/transport/catalog.handler";
+import {
+  createProduct,
+  deleteProduct,
+  listProducts,
+  updateProduct,
+} from "@/features/products/transport/product.handler";
+import { searchProducts } from "@/features/scraper/transport/scraper.handler";
+import { appContract } from "./contract";
+import type { AppContext } from "./context";
+
+const os = implement(appContract).$context<AppContext>();
+
+export const router = os.router({
+  products: {
+    list: listProducts,
+    create: createProduct,
+    update: updateProduct,
+    delete: deleteProduct,
+  },
+  catalog: {
+    brands: listBrands,
+    models: listModels,
+  },
+  cart: {
+    list: listCarts,
+    add: addCartItem,
+  },
+  scraper: {
+    search: searchProducts,
+  },
+});
+
+export type AppRouter = typeof router;

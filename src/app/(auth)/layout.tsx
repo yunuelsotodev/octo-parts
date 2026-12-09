@@ -1,42 +1,14 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "../globals.css";
-import { getUser } from "@/lib/server/getUserServe";
 import { redirect } from "next/navigation";
-import { Toaster } from "@/components/ui/sonner";
+import { getSessionUser } from "@/infrastructure/auth/get-session-user";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  title: "Octo Parts",
-  description: "Octo parts admin panel",
-};
-
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-
-  const user = await getUser();
+export default async function AuthLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  const user = await getSessionUser();
 
   if (user) {
-    redirect('/admin');
+    redirect("/admin");
   }
 
-  return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col layout-auth">
-        {children}
-        <Toaster/>
-      </body>
-    </html>
-  );
+  return <div className="layout-auth min-h-svh">{children}</div>;
 }

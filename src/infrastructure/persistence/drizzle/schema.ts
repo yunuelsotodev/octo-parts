@@ -1,0 +1,320 @@
+import { relations } from "drizzle-orm";
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { nanoid } from "nanoid";
+
+/* ------------------------------------------------------------------ */
+/* Enums                                                              */
+/* ------------------------------------------------------------------ */
+
+export const roleEnum = pgEnum("Role", ["user", "admin"]);
+
+/* ------------------------------------------------------------------ */
+/* Better Auth tables                                                 */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    emailVerified: boolean("emailVerified").notNull().default(false),
+    image: text("image"),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    role: roleEnum("role").notNull().default("user"),
+    banned: boolean("banned").notNull().default(false),
+    banReason: text("banReason"),
+    banExpires: timestamp("banExpires", { precision: 3, mode: "date" }),
+  },
+  (table) => [uniqueIndex("user_email_key").on(table.email)],
+);
+
+export const sessions = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expiresAt", { precision: 3, mode: "date" }).notNull(),
+    token: text("token").notNull(),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    ipAddress: text("ipAddress"),
+    userAgent: text("userAgent"),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    impersonatedBy: text("impersonatedBy"),
+  },
+  (table) => [
+    uniqueIndex("session_token_key").on(table.token),
+    index("session_userId_idx").on(table.userId),
+  ],
+);
+
+export const accounts = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("accountId").notNull(),
+    providerId: text("providerId").notNull(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("accessToken"),
+    refreshToken: text("refreshToken"),
+    idToken: text("idToken"),
+    accessTokenExpiresAt: timestamp("accessTokenExpiresAt", {
+      precision: 3,
+      mode: "date",
+    }),
+    refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt", {
+      precision: 3,
+      mode: "date",
+    }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("account_userId_idx").on(table.userId)],
+);
+
+export const verifications = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expiresAt", { precision: 3, mode: "date" }).notNull(),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Catalog                                                            */
+/* ------------------------------------------------------------------ */
+
+export const brands = pgTable("Brand", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: text("name").notNull(),
+});
+
+export const models = pgTable("Model", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: text("name").notNull(),
+  brandId: text("brandId").references(() => brands.id, {
+    onDelete: "set null",
+  }),
+});
+
+/* ------------------------------------------------------------------ */
+/* Products                                                           */
+/* ------------------------------------------------------------------ */
+
+export const products = pgTable(
+  "Product",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    model: text("model"),
+    year: integer("year"),
+    brand: text("brand"),
+    description: text("description"),
+    stock: integer("stock").notNull(),
+    price: doublePrecision("price").notNull(),
+    code: text("code"),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [uniqueIndex("Product_slug_key").on(table.slug)],
+);
+
+export const images = pgTable(
+  "Image",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    shortName: text("shortName").notNull(),
+    fullName: text("fullName").notNull(),
+    extension: text("extension").notNull(),
+    url: text("url").notNull(),
+    productId: text("productId")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("Image_productId_idx").on(table.productId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Cart / sales                                                       */
+/* ------------------------------------------------------------------ */
+
+export const carts = pgTable("Cart", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: text("name"),
+  total: doublePrecision("total").notNull().default(0),
+  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const productCarts = pgTable(
+  "ProductCart",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    amount: integer("amount").notNull(),
+    price: doublePrecision("price").notNull(),
+    productId: text("productId")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    cartId: text("cartId")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+    updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("ProductCart_productId_cartId_key").on(
+      table.productId,
+      table.cartId,
+    ),
+    index("ProductCart_productId_idx").on(table.productId),
+    index("ProductCart_cartId_idx").on(table.cartId),
+  ],
+);
+
+export const purchaseOrders = pgTable("PurchaseOrder", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  price: doublePrecision("price").notNull(),
+  amount: integer("amount").notNull(),
+  description: text("description"),
+  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+  productId: text("productId").references(() => products.id, {
+    onDelete: "set null",
+  }),
+});
+
+/* ------------------------------------------------------------------ */
+/* Relations (drizzle query API)                                      */
+/* ------------------------------------------------------------------ */
+
+export const usersRelations = relations(users, ({ many }) => ({
+  sessions: many(sessions),
+  accounts: many(accounts),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(users, { fields: [sessions.userId], references: [users.id] }),
+}));
+
+export const accountsRelations = relations(accounts, ({ one }) => ({
+  user: one(users, { fields: [accounts.userId], references: [users.id] }),
+}));
+
+export const brandsRelations = relations(brands, ({ many }) => ({
+  models: many(models),
+}));
+
+export const modelsRelations = relations(models, ({ one }) => ({
+  brand: one(brands, { fields: [models.brandId], references: [brands.id] }),
+}));
+
+export const productsRelations = relations(products, ({ many }) => ({
+  images: many(images),
+  productCarts: many(productCarts),
+  purchaseOrders: many(purchaseOrders),
+}));
+
+export const imagesRelations = relations(images, ({ one }) => ({
+  product: one(products, {
+    fields: [images.productId],
+    references: [products.id],
+  }),
+}));
+
+export const cartsRelations = relations(carts, ({ many }) => ({
+  productCarts: many(productCarts),
+}));
+
+export const productCartsRelations = relations(productCarts, ({ one }) => ({
+  cart: one(carts, { fields: [productCarts.cartId], references: [carts.id] }),
+  product: one(products, {
+    fields: [productCarts.productId],
+    references: [products.id],
+  }),
+}));
+
+export const purchaseOrdersRelations = relations(purchaseOrders, ({ one }) => ({
+  product: one(products, {
+    fields: [purchaseOrders.productId],
+    references: [products.id],
+  }),
+}));
+
+/* ------------------------------------------------------------------ */
+/* Inferred row types                                                 */
+/* ------------------------------------------------------------------ */
+
+export type UserRow = typeof users.$inferSelect;
+export type SessionRow = typeof sessions.$inferSelect;
+export type BrandRow = typeof brands.$inferSelect;
+export type ModelRow = typeof models.$inferSelect;
+export type ProductRow = typeof products.$inferSelect;
+export type ImageRow = typeof images.$inferSelect;
+export type CartRow = typeof carts.$inferSelect;
+export type ProductCartRow = typeof productCarts.$inferSelect;
+export type PurchaseOrderRow = typeof purchaseOrders.$inferSelect;

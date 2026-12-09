@@ -11,7 +11,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+} from "@/shared/ui/alert-dialog"
 import { JSX } from "react/jsx-runtime"
 
 interface Props { 

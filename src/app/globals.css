@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Evita que Tailwind escanee los bundles de skills (63 MB de markdown). */
+@source not "../../agent";
+@source not "../../.agents";
+@source not "../../.claude";
+@source not "../../tests";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

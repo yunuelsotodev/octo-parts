@@ -1,23 +1,48 @@
-import { getYears } from "@/utils/years";
-import { getModels } from "@/data/products/get-models";
-import { getBrands } from "@/data/products/get-brands";
-import { getProducts } from "@/data/products/get-products";
-import { parseProductFilters } from "@/utils/product-filters";
-import BodyProductHome from "./_components/BodyProductHome";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/infrastructure/auth/get-session-user";
+import { ProductsPage } from "@/features/products/ui/products-page";
+import { orpcServer } from "@/lib/orpc/server";
+import { getQueryClient, HydrateClient, prefetch } from "@/lib/query/hydration";
+import { parseProductFilters } from "@/shared/lib/product-filters";
+import { Spinner } from "@/shared/ui/spinner";
 
-export default async function Products({ searchParams }: PageProps<'/admin/products'>) {
+export default async function ProductsRoute({
+  searchParams,
+}: Readonly<{
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>) {
+  const user = await getSessionUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  if (user.role !== "admin") {
+    redirect("/");
+  }
+
   const filters = parseProductFilters(await searchParams);
-  const years = getYears();
+  const queryClient = getQueryClient();
 
-  const [models, brands, products] = await Promise.all([
-    getModels(),
-    getBrands(),
-    getProducts(filters),
+  await Promise.all([
+    prefetch(orpcServer.products.list.queryOptions({ input: { filters } })),
+    prefetch(orpcServer.catalog.brands.queryOptions()),
+    prefetch(orpcServer.catalog.models.queryOptions()),
+    prefetch(orpcServer.cart.list.queryOptions()),
   ]);
 
   return (
-    <main className="flex flex-1 min-h-0 flex-col">
-      <BodyProductHome models={models} brands={brands} years={years} products={products} filters={filters} />
-    </main>
-  )
+    <HydrateClient client={queryClient}>
+      <Suspense
+        fallback={
+          <div className="flex flex-1 items-center justify-center">
+            <Spinner />
+          </div>
+        }
+      >
+        <ProductsPage filters={filters} />
+      </Suspense>
+    </HydrateClient>
+  );
 }

@@ -1,30 +1,27 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  experimental: {
-    serverActions: {
-      bodySizeLimit: '30mb',
-    },
-  },
+  agentRules: false,
+  serverExternalPackages: ["@playwright/test", "playwright-core", "pg"],
   images: {
     remotePatterns: [
       {
-        protocol: 'https',
-        hostname: 'pub-16d0c5d6a27f41eda2dcdb2cc47d49ad.r2.dev'
+        protocol: "https",
+        hostname: "pub-16d0c5d6a27f41eda2dcdb2cc47d49ad.r2.dev",
       },
       {
-        protocol: 'https',
-        hostname: 'm.media-amazon.com'
+        protocol: "https",
+        hostname: "m.media-amazon.com",
       },
       {
-        protocol: 'https',
-        hostname: 'http2.mlstatic.com'
+        protocol: "https",
+        hostname: "http2.mlstatic.com",
       },
       {
-        protocol: 'https',
-        hostname: '**.gstatic.com'
-      }
-    ]
+        protocol: "https",
+        hostname: "**.gstatic.com",
+      },
+    ],
   },
   allowedDevOrigins: [
     "192.168.1.143",
@@ -32,7 +29,6 @@ const nextConfig: NextConfig = {
     "emotional-dis-emerging-velocity.trycloudflare.com",
     "*.trycloudflare.com",
   ],
-  
 };
 
 export default nextConfig;
