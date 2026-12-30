@@ -31,7 +31,7 @@ export function AddProductCart({ product }: Props) {
     (state) => state.setSelectedCartName,
   );
 
-  const carts = data.items;
+  const carts = data.items.filter((cart) => cart.status === "no_vendido");
   const lastCart = [...carts].sort(
     (a, b) =>
       new Date(b.createdAt ?? 0).getTime() -

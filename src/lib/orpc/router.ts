@@ -1,5 +1,11 @@
 import { implement } from "@orpc/server";
-import { addCartItem, listCarts } from "@/features/cart/transport/cart.handler";
+import {
+  addCartItem,
+  deleteCart,
+  listCarts,
+  sellCart,
+  updateCart,
+} from "@/features/cart/transport/cart.handler";
 import {
   createBrand,
   createModel,
@@ -34,6 +40,9 @@ export const router = os.router({
   cart: {
     list: listCarts,
     add: addCartItem,
+    update: updateCart,
+    delete: deleteCart,
+    sell: sellCart,
   },
   scraper: {
     search: searchProducts,

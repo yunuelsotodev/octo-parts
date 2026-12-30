@@ -17,6 +17,7 @@ import { nanoid } from "nanoid";
 /* ------------------------------------------------------------------ */
 
 export const roleEnum = pgEnum("Role", ["user", "admin"]);
+export const cartStatusEnum = pgEnum("CartStatus", ["no_vendido", "vendido"]);
 
 /* ------------------------------------------------------------------ */
 /* Better Auth tables                                                 */
@@ -30,6 +31,7 @@ export const users = pgTable(
     email: text("email").notNull(),
     emailVerified: boolean("emailVerified").notNull().default(false),
     image: text("image"),
+    phoneNumber: text("phoneNumber"),
     createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -197,6 +199,7 @@ export const carts = pgTable("Cart", {
     .$defaultFn(() => nanoid()),
   name: text("name"),
   total: doublePrecision("total").notNull().default(0),
+  status: cartStatusEnum("status").notNull().default("no_vendido"),
   createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
   updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
     .defaultNow()
@@ -315,6 +318,7 @@ export type BrandRow = typeof brands.$inferSelect;
 export type ModelRow = typeof models.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ImageRow = typeof images.$inferSelect;
+export type CartStatus = (typeof cartStatusEnum.enumValues)[number];
 export type CartRow = typeof carts.$inferSelect;
 export type ProductCartRow = typeof productCarts.$inferSelect;
 export type PurchaseOrderRow = typeof purchaseOrders.$inferSelect;

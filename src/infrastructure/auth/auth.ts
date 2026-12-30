@@ -30,6 +30,7 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "user" },
+      phoneNumber: { type: "string", required: false },
     },
   },
   plugins: [

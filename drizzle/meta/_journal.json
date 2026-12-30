@@ -8,6 +8,13 @@
       "when": 1796833839304,
       "tag": "0000_classy_monster_badoon",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798608800016,
+      "tag": "0001_add_cart_status_and_user_phone",
+      "breakpoints": true
     }
   ]
 }

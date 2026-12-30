@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/infrastructure/persistence/drizzle/client";
 import {
   carts,
@@ -12,6 +12,7 @@ type CartRowWithItems = Readonly<{
   id: string;
   name: string | null;
   total: number;
+  status: "no_vendido" | "vendido";
   createdAt: Date | null;
   updatedAt: Date | null;
   productCarts: readonly {
@@ -30,6 +31,7 @@ const cartRowToDomain = (row: CartRowWithItems): Cart => ({
   id: row.id,
   name: row.name,
   total: row.total,
+  status: row.status,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
   items: row.productCarts.map((item) => ({
@@ -42,8 +44,25 @@ const cartRowToDomain = (row: CartRowWithItems): Cart => ({
   })),
 });
 
-export const makeDrizzleCartRepository = (db: Db): CartRepository =>
-  Object.freeze({
+export const makeDrizzleCartRepository = (db: Db): CartRepository => {
+  const findCartById = async (cartId: string): Promise<Cart | null> => {
+    const row = await db.query.carts.findFirst({
+      where: eq(carts.id, cartId),
+      with: {
+        productCarts: {
+          with: {
+            product: {
+              with: { images: true },
+            },
+          },
+        },
+      },
+    });
+
+    return row ? cartRowToDomain(row) : null;
+  };
+
+  return Object.freeze({
     list: async () => {
       const rows = await db.query.carts.findMany({
         with: {
@@ -68,7 +87,12 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository =>
         const [existingCart] = await tx
           .select()
           .from(carts)
-          .where(eq(carts.name, normalizedName))
+          .where(
+            and(
+              eq(carts.name, normalizedName),
+              eq(carts.status, "no_vendido"),
+            ),
+          )
           .limit(1);
 
         let currentCartId = existingCart?.id;
@@ -130,23 +154,131 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository =>
         return currentCartId;
       });
 
-      const row = await db.query.carts.findFirst({
-        where: eq(carts.id, cartId),
-        with: {
-          productCarts: {
-            with: {
-              product: {
-                with: { images: true },
-              },
-            },
-          },
-        },
-      });
+      const cart = await findCartById(cartId);
 
-      if (!row) {
+      if (!cart) {
         throw new Error("CART_NOT_FOUND");
       }
 
-      return cartRowToDomain(row);
+      return cart;
+    },
+
+    updateCart: async ({ id, name, items }) => {
+      const normalizedName = name.trim();
+      const productIds = [...new Set(items.map((item) => item.productId))];
+
+      await db.transaction(async (tx) => {
+        const [existingCart] = await tx
+          .select({ id: carts.id, status: carts.status })
+          .from(carts)
+          .where(eq(carts.id, id))
+          .limit(1);
+
+        if (!existingCart) {
+          throw new Error("CART_NOT_FOUND");
+        }
+
+        if (existingCart.status === "vendido") {
+          throw new Error("CART_ALREADY_SOLD");
+        }
+
+        const existingProducts = await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(inArray(products.id, productIds));
+
+        if (existingProducts.length !== productIds.length) {
+          throw new Error("PRODUCT_NOT_FOUND");
+        }
+
+        const total = Number(
+          items
+            .reduce((sum, item) => sum + item.price * item.amount, 0)
+            .toFixed(2),
+        );
+
+        await tx.delete(productCarts).where(eq(productCarts.cartId, id));
+
+        await tx
+          .update(carts)
+          .set({
+            name: normalizedName,
+            total,
+            updatedAt: new Date(),
+          })
+          .where(eq(carts.id, id));
+
+        await tx.insert(productCarts).values(
+          items.map((item) => ({
+            cartId: id,
+            productId: item.productId,
+            amount: item.amount,
+            price: item.price,
+          })),
+        );
+      });
+
+      const cart = await findCartById(id);
+
+      if (!cart) {
+        throw new Error("CART_NOT_FOUND");
+      }
+
+      return cart;
+    },
+
+    deleteCart: async (id) => {
+      await db.transaction(async (tx) => {
+        const [existingCart] = await tx
+          .select({ id: carts.id })
+          .from(carts)
+          .where(eq(carts.id, id))
+          .limit(1);
+
+        if (!existingCart) {
+          throw new Error("CART_NOT_FOUND");
+        }
+
+        await tx.delete(productCarts).where(eq(productCarts.cartId, id));
+        await tx.delete(carts).where(eq(carts.id, id));
+      });
+    },
+
+    sellCart: async (id) => {
+      const cart = await findCartById(id);
+
+      if (!cart) {
+        throw new Error("CART_NOT_FOUND");
+      }
+
+      if (cart.status === "vendido") {
+        throw new Error("CART_ALREADY_SOLD");
+      }
+
+      await db.transaction(async (tx) => {
+        for (const item of cart.items) {
+          await tx
+            .update(products)
+            .set({
+              stock: sql`greatest(${products.stock} - ${item.amount}, 0)`,
+              updatedAt: new Date(),
+            })
+            .where(eq(products.id, item.productId));
+        }
+
+        await tx
+          .update(carts)
+          .set({ status: "vendido", updatedAt: new Date() })
+          .where(eq(carts.id, id));
+      });
+
+      const soldCart = await findCartById(id);
+
+      if (!soldCart) {
+        throw new Error("CART_NOT_FOUND");
+      }
+
+      return soldCart;
     },
   });
+};

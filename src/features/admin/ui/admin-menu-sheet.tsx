@@ -17,6 +17,7 @@ import {
 } from "@/shared/ui/sheet";
 import { resolveTitle } from "@/shared/lib/resolve-title";
 import { adminMenu, menu } from "@/features/admin/config/menu";
+import { CartCountBadge } from "@/features/cart/ui/cart-count-badge";
 import { authClient } from "@/infrastructure/auth/auth-client";
 
 type MenuLink = Readonly<{
@@ -86,13 +87,14 @@ export function AdminMenuSheet({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
         </MenubarMenu>
         <MenubarMenu>
           <span className="text-lg">{menuState?.name ?? ""}</span>
-          <Link href="/admin/shell">
+          <Link href="/admin/shell" className="relative inline-flex">
             <Image
               src="/favicon.ico"
               alt="logo de rueda"
               width={30}
               height={30}
             />
+            <CartCountBadge />
           </Link>
         </MenubarMenu>
       </Menubar>

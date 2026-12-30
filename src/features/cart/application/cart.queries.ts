@@ -1,6 +1,11 @@
-import type { Cart, CartItem } from "../domain/cart.type";
+import type { Cart, CartItem, CartStatus } from "../domain/cart.type";
 import type { CartRepository } from "../domain/cart.repository";
-import type { AddCartItemInput } from "./cart.schema";
+import type {
+  AddCartItemInput,
+  DeleteCartInput,
+  SellCartInput,
+  UpdateCartInput,
+} from "./cart.schema";
 
 export type CartItemDto = Readonly<CartItem>;
 
@@ -8,6 +13,7 @@ export type CartDto = Readonly<{
   id: string;
   name: string | null;
   total: number;
+  status: CartStatus;
   createdAt: Date | null;
   updatedAt: Date | null;
   items: CartItemDto[];
@@ -17,6 +23,7 @@ export const cartToDto = (cart: Cart): CartDto => ({
   id: cart.id,
   name: cart.name,
   total: cart.total,
+  status: cart.status,
   createdAt: cart.createdAt,
   updatedAt: cart.updatedAt,
   items: cart.items.map((item) => ({
@@ -44,5 +51,31 @@ export const makeAddCartItemUseCase =
       amount: input.amount,
     });
 
+    return cartToDto(cart);
+  };
+
+export const makeUpdateCartUseCase =
+  (cartRepo: CartRepository) =>
+  async (input: UpdateCartInput): Promise<CartDto> => {
+    const cart = await cartRepo.updateCart({
+      id: input.id,
+      name: input.name,
+      items: input.items,
+    });
+
+    return cartToDto(cart);
+  };
+
+export const makeDeleteCartUseCase =
+  (cartRepo: CartRepository) =>
+  async (input: DeleteCartInput): Promise<{ id: string }> => {
+    await cartRepo.deleteCart(input.id);
+    return { id: input.id };
+  };
+
+export const makeSellCartUseCase =
+  (cartRepo: CartRepository) =>
+  async (input: SellCartInput): Promise<CartDto> => {
+    const cart = await cartRepo.sellCart(input.id);
     return cartToDto(cart);
   };
