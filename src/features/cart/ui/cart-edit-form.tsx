@@ -5,12 +5,13 @@ import Image from "next/image";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { orpc } from "@/lib/orpc/client";
+import { getErrorMessage } from "@/shared/lib/error-message";
 import { formatCurrency } from "@/shared/lib/format-currency";
 import { Button } from "@/shared/ui/button";
-import { CustomSelect } from "@/shared/ui/custom-select";
+import { CustomCombobox } from "@/shared/ui/custom-combobox";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
@@ -25,9 +26,10 @@ interface Props {
   cart: CartDto;
   products: readonly ProductDto[];
   onSuccess?: () => void;
+  onCancel?: () => void;
 }
 
-export function CartEditForm({ cart, products, onSuccess }: Props) {
+export function CartEditForm({ cart, products, onSuccess, onCancel }: Props) {
   const queryClient = useQueryClient();
   const [selectedProductId, setSelectedProductId] = useState("");
 
@@ -42,7 +44,7 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
         onSuccess?.();
       },
       onError: (error) =>
-        toast.error(error.message, {
+        toast.error(getErrorMessage(error), {
           position: "top-center",
           richColors: true,
         }),
@@ -81,12 +83,13 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
 
   const availableProducts = products.filter(
     (product) =>
+      product.stock > 0 &&
       !watchedItems.some((item) => item.productId === product.id),
   );
 
   const productOptions = availableProducts.map((product) => ({
     value: product.id,
-    label: `${product.name} - ${formatCurrency(product.price)}`,
+    label: `${product.name} - ${formatCurrency(product.price)} (Stock: ${product.stock})`,
   }));
 
   const total = watchedItems.reduce((sum, item) => {
@@ -112,11 +115,45 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
       return;
     }
 
+    if (product.stock <= 0) {
+      toast.error("Este producto no tiene stock disponible.", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+
     append({ productId: product.id, amount: 1, price: product.price });
     setSelectedProductId("");
   };
 
   const onSubmit = (values: UpdateCartFormType) => {
+    const invalidItem = values.items.find((item) => {
+      const product = productById.get(item.productId);
+      const cartItem = cartItemById.get(item.productId);
+      const stock = cartItem?.productStock ?? product?.stock ?? 0;
+      return item.amount > stock;
+    });
+
+    if (invalidItem) {
+      const product = productById.get(invalidItem.productId);
+      const cartItem = cartItemById.get(invalidItem.productId);
+      const name =
+        product?.name ?? cartItem?.productName ?? invalidItem.productId;
+      const stock = cartItem?.productStock ?? product?.stock ?? 0;
+
+      toast.error(
+        stock <= 0
+          ? `El producto "${name}" ya no está disponible. Elimínalo del carrito para poder guardar.`
+          : `El producto "${name}" solo tiene ${stock} unidad(es) disponible(s). Ajusta la cantidad o elimínalo.`,
+        {
+          position: "top-center",
+          richColors: true,
+        },
+      );
+      return;
+    }
+
     updateMutation.mutate({
       id: cart.id,
       name: values.name,
@@ -127,7 +164,11 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
   const isPending = isSubmitting || updateMutation.isPending;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} method="POST">
+    <form
+      className="min-w-0"
+      onSubmit={handleSubmit(onSubmit)}
+      method="POST"
+    >
       <div className="-mx-4 mb-0 max-h-[60vh] overflow-y-auto px-4 no-scrollbar">
         <FieldGroup>
           <Field data-invalid={errors.name ? true : undefined}>
@@ -166,6 +207,9 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
                 product?.images[0]?.url ?? cartItem?.productImageUrl ?? null;
               const amountValue = Number(watchedItems[index]?.amount);
               const priceValue = Number(watchedItems[index]?.price);
+              const productStock = cartItem?.productStock ?? product?.stock ?? 0;
+              const itemUnavailable =
+                Number.isFinite(amountValue) && amountValue > productStock;
               const lineTotal =
                 (Number.isFinite(amountValue) ? amountValue : 0) *
                 (Number.isFinite(priceValue) ? priceValue : 0);
@@ -175,7 +219,11 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
               return (
                 <div
                   key={field.fieldKey}
-                  className="flex flex-col gap-2 rounded-xl border border-border p-3"
+                  className={`flex flex-col gap-2 rounded-xl border p-3 ${
+                    itemUnavailable
+                      ? "border-destructive/60 bg-destructive/5"
+                      : "border-border"
+                  }`}
                 >
                   <div className="flex items-center gap-2">
                     {imageUrl ? (
@@ -202,6 +250,16 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
                     </Button>
                   </div>
 
+                  {itemUnavailable ? (
+                    <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+                      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                      <span>
+                        Ya no está disponible (stock actual: {productStock}).
+                        Elimínalo o ajusta la cantidad para poder guardar.
+                      </span>
+                    </div>
+                  ) : null}
+
                   <div className="grid grid-cols-2 gap-2">
                     <Field data-invalid={amountError ? true : undefined}>
                       <FieldLabel htmlFor={`cart-amount-${field.fieldKey}`}>
@@ -211,6 +269,7 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
                         id={`cart-amount-${field.fieldKey}`}
                         type="number"
                         min={1}
+                        max={Math.max(productStock, 1)}
                         step={1}
                         {...register(`items.${index}.amount`, {
                           valueAsNumber: true,
@@ -258,12 +317,13 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
             <span className="text-sm font-medium">Agregar artículo</span>
             {availableProducts.length > 0 ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <CustomSelect
-                    options={productOptions}
-                    title="Productos"
+                <div className="min-w-0 flex-1">
+                  <CustomCombobox
+                    list={productOptions}
                     value={selectedProductId}
                     onChange={setSelectedProductId}
+                    placeholder="Buscar producto"
+                    allowCustomValue={false}
                   />
                 </div>
                 <Button
@@ -278,7 +338,7 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Todos los productos del catálogo ya están en el carrito.
+                No hay productos con stock disponible para agregar.
               </p>
             )}
           </div>
@@ -292,8 +352,8 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
         </FieldGroup>
       </div>
 
-      <div className="mt-4 flex justify-end">
-        <Button type="submit" disabled={isPending}>
+      <div className="mt-4 flex flex-col gap-2">
+        <Button type="submit" className="w-full" disabled={isPending}>
           {isPending ? (
             <>
               <Spinner />
@@ -302,6 +362,15 @@ export function CartEditForm({ cart, products, onSuccess }: Props) {
           ) : (
             "Guardar carrito"
           )}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={onCancel}
+          disabled={isPending}
+        >
+          Cancelar
         </Button>
       </div>
     </form>

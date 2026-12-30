@@ -20,9 +20,10 @@ interface Props {
   title: string,
   open?: boolean,
   onOpenChange?: (open: boolean) => void,
+  hideFooter?: boolean,
 }
 
-export function ModalAdd({ button, formBody, subTitle, title, onOpenChange, open}: Props) {
+export function ModalAdd({ button, formBody, subTitle, title, onOpenChange, open, hideFooter = false }: Props) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = open !== undefined;
   const dialogOpen = isControlled ? open : internalOpen;
@@ -52,9 +53,11 @@ export function ModalAdd({ button, formBody, subTitle, title, onOpenChange, open
             }
           </DialogHeader>
           {cloneElement(formBody, { onSuccess: () => handleOpenChange(false) })}
-          <DialogFooter className="mt-0">
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
-          </DialogFooter>
+          {!hideFooter && (
+            <DialogFooter className="mt-0">
+              <DialogClose render={<Button variant="outline">Cancel</Button>} />
+            </DialogFooter>
+          )}
         </DialogContent>
       </div>
     </Dialog>

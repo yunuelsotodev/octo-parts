@@ -85,7 +85,7 @@ const seed = async () => {
 
   await db
     .update(users)
-    .set({ role: "admin" })
+    .set({ role: "admin", emailVerified: true })
     .where(
       eq(users.email, "brian.yunuel.soto.sanchez@gmail.com"),
     );

@@ -21,7 +21,6 @@ const cartItemUpdateSchema = z.object({
 
 const cartItemsUpdateSchema = z
   .array(cartItemUpdateSchema)
-  .min(1, "El carrito debe tener al menos un producto")
   .refine(
     (items) => new Set(items.map((item) => item.productId)).size === items.length,
     { message: "No se pueden repetir productos en el carrito" },
@@ -51,6 +50,7 @@ export const cartItemOutputSchema = z.object({
   productId: z.string(),
   productName: z.string(),
   productImageUrl: z.string().nullable(),
+  productStock: z.number(),
   amount: z.number(),
   price: z.number(),
 });

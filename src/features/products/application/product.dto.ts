@@ -20,6 +20,7 @@ export type ProductDto = Readonly<{
 
 export type ProductListDto = Readonly<{
   items: ProductDto[];
+  nextPage: number | null;
 }>;
 
 export const productImageToDto = (image: ProductImage): ProductImageDto => ({

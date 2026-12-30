@@ -31,6 +31,7 @@ export const cartToDto = (cart: Cart): CartDto => ({
     productId: item.productId,
     productName: item.productName,
     productImageUrl: item.productImageUrl,
+    productStock: item.productStock,
     amount: item.amount,
     price: item.price,
   })),

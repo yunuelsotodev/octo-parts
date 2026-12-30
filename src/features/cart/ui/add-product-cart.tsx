@@ -17,13 +17,15 @@ import {
 } from "../application/cart.schema";
 import { useCartUiStore } from "../store/cart-ui.store";
 import { orpc } from "@/lib/orpc/client";
+import { getErrorMessage } from "@/shared/lib/error-message";
 import type { Option } from "@/shared/types/option";
 
 interface Props {
   product: ProductDto | null;
+  onAdded?: () => void;
 }
 
-export function AddProductCart({ product }: Props) {
+export function AddProductCart({ product, onAdded }: Props) {
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(orpc.cart.list.queryOptions());
   const selectedCartName = useCartUiStore((state) => state.selectedCartName);
@@ -46,9 +48,10 @@ export function AddProductCart({ product }: Props) {
           richColors: true,
         });
         queryClient.invalidateQueries();
+        onAdded?.();
       },
       onError: (error) =>
-        toast.error(error.message, {
+        toast.error(getErrorMessage(error), {
           position: "top-center",
           richColors: true,
         }),
@@ -59,6 +62,8 @@ export function AddProductCart({ product }: Props) {
     register,
     control,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ProductToCartType>({
     resolver: zodResolver(productToCartSchema),
@@ -68,14 +73,49 @@ export function AddProductCart({ product }: Props) {
     },
   });
 
+  const cartNameValue = watch("cartname");
+  const amountValue = watch("amount");
+  const normalizedCartName = (cartNameValue ?? "").trim();
+  const existingItemAmount =
+    carts
+      .find((cart) => (cart.name ?? "").trim() === normalizedCartName)
+      ?.items.find((item) => item.productId === product?.id)?.amount ?? 0;
+  const stock = product?.stock ?? 0;
+  const availableToAdd = Math.max(0, stock - existingItemAmount);
+  const parsedAmount = Number(amountValue);
+  const currentAmount = Number.isFinite(parsedAmount) ? parsedAmount : 1;
+
   const onSubmit = (values: ProductToCartType) => {
     if (!product) return;
+
+    const amount = Number(values.amount);
+
+    if (!Number.isFinite(amount) || amount < 1) {
+      toast.error("La cantidad debe ser al menos 1.", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+
+    if (amount > availableToAdd) {
+      toast.error(
+        availableToAdd <= 0
+          ? "No hay más stock disponible para este producto en este carrito."
+          : `Solo puedes agregar ${availableToAdd} unidad(es) de este producto.`,
+        {
+          position: "top-center",
+          richColors: true,
+        },
+      );
+      return;
+    }
 
     setSelectedCartName(values.cartname);
     addMutation.mutate({
       cartName: values.cartname,
       productId: product.id,
-      amount: values.amount,
+      amount,
     });
   };
 
@@ -137,7 +177,18 @@ export function AddProductCart({ product }: Props) {
             data-invalid={errors.amount ? true : undefined}
             className="flex flex-row gap-2"
           >
-            <Button variant="default" className="flex-1" type="button">
+            <Button
+              variant="default"
+              className="flex-1"
+              type="button"
+              onClick={() =>
+                setValue("amount", Math.max(1, currentAmount - 1), {
+                  shouldValidate: true,
+                  shouldDirty: true,
+                })
+              }
+              disabled={isPending || availableToAdd < 1 || currentAmount <= 1}
+            >
               -
             </Button>
             <Input
@@ -146,16 +197,51 @@ export function AddProductCart({ product }: Props) {
               {...register("amount", { valueAsNumber: true })}
               aria-invalid={errors.amount ? true : undefined}
               className="flex-3 text-center"
+              min={1}
+              max={Math.max(1, availableToAdd)}
+              disabled={isPending || availableToAdd < 1}
             />
-            <Button variant="default" className="flex-1" type="button">
+            <Button
+              variant="default"
+              className="flex-1"
+              type="button"
+              onClick={() =>
+                setValue(
+                  "amount",
+                  Math.min(availableToAdd, currentAmount + 1),
+                  { shouldValidate: true, shouldDirty: true },
+                )
+              }
+              disabled={
+                isPending ||
+                availableToAdd < 1 ||
+                currentAmount >= availableToAdd
+              }
+            >
               +
             </Button>
           </Field>
+          {stock <= 0 ? (
+            <FieldError>*Este producto no tiene stock disponible.</FieldError>
+          ) : availableToAdd <= 0 ? (
+            <FieldError>
+              *Ya agregaste todo el stock disponible en este carrito.
+            </FieldError>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Stock disponible: {stock}. Puedes agregar hasta {availableToAdd} a
+              este carrito.
+            </p>
+          )}
           {errors.amount ? (
             <FieldError>*{errors.amount.message}</FieldError>
           ) : null}
 
-          <Button type="submit" variant="success" disabled={isPending}>
+          <Button
+            type="submit"
+            variant="success"
+            disabled={isPending || availableToAdd < 1}
+          >
             {isPending ? (
               <>
                 <Spinner />

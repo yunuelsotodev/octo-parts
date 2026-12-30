@@ -138,6 +138,7 @@ export const productOutputSchema = z.object({
 
 export const productListOutputSchema = z.object({
   items: z.array(productOutputSchema),
+  nextPage: z.number().int().min(2).nullable(),
 });
 
 export type ListProductsInput = z.infer<typeof listProductsInputSchema>;

@@ -12,13 +12,15 @@ import {
   ArrowDownUp,
   ArrowUp,
   CheckCircle2,
-  Pencil,
-  SearchIcon,
+  Filter,
+  FilterX,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/infrastructure/auth/auth-client";
 import { orpc } from "@/lib/orpc/client";
+import { getErrorMessage } from "@/shared/lib/error-message";
 import { formatCurrency } from "@/shared/lib/format-currency";
 import { parseProductFilters } from "@/shared/lib/product-filters";
 import {
@@ -44,12 +46,9 @@ import {
 } from "@/shared/ui/empty";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/shared/ui/input-group";
 import { ModalAdd } from "@/shared/ui/modal-add";
+import SearchInput from "@/shared/ui/search-input";
+import SheetCustom from "@/shared/ui/sheet-custom";
 import { Spinner } from "@/shared/ui/spinner";
 import type { Option } from "@/shared/types/option";
 import type { CartDto } from "../application/cart.queries";
@@ -94,6 +93,10 @@ const cartProductCount = (cart: CartDto): number =>
   cart.items.reduce((total, item) => total + item.amount, 0);
 
 const cartName = (cart: CartDto): string => cart.name ?? "Sin nombre";
+
+const isCartItemUnavailable = (
+  item: CartDto["items"][number],
+): boolean => item.amount > item.productStock;
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", {
   dateStyle: "short",
@@ -240,7 +243,10 @@ export function CartSalesList({
   defaultPhoneNumber = null,
 }: Readonly<{ defaultPhoneNumber?: string | null }>) {
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(orpc.cart.list.queryOptions());
+  const { data } = useSuspenseQuery({
+    ...orpc.cart.list.queryOptions(),
+    refetchInterval: 5000,
+  });
   const productsQuery = useSuspenseQuery(
     orpc.products.list.queryOptions({
       input: { filters: parseProductFilters({}), take: 100 },
@@ -264,7 +270,7 @@ export function CartSalesList({
         queryClient.invalidateQueries();
       },
       onError: (error) =>
-        toast.error(error.message, {
+        toast.error(getErrorMessage(error), {
           position: "top-center",
           richColors: true,
         }),
@@ -300,7 +306,7 @@ export function CartSalesList({
           );
           if (delivery === "whatsapp") {
             toast.success(
-              `Se abrió WhatsApp para enviar la imagen al ${normalizedPhone}.`,
+              `Se abrió el chat de WhatsApp del ${normalizedPhone}. La imagen del comprobante está copiada/descargada: pégala en el chat para enviarla.`,
               { position: "top-center", richColors: true },
             );
           } else if (delivery === "downloaded") {
@@ -325,11 +331,13 @@ export function CartSalesList({
           );
         }
       },
-      onError: (error) =>
-        toast.error(error.message, {
+      onError: (error) => {
+        queryClient.invalidateQueries();
+        toast.error(getErrorMessage(error), {
           position: "top-center",
           richColors: true,
-        }),
+        });
+      },
     }),
   );
 
@@ -379,73 +387,103 @@ export function CartSalesList({
     return sortCarts(filtered, sort);
   }, [visibleCarts, search, sort]);
 
+  const hasActiveFilters =
+    search.trim() !== "" || statusFilter !== "no_vendido" || sort !== null;
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("no_vendido");
+    setSort(null);
+  };
+
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <section className="mx-2 my-2 flex shrink-0 flex-col gap-2">
-        <InputGroup>
-          <InputGroupAddon align="inline-start">
-            <SearchIcon className="size-4 text-muted-foreground" />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            placeholder="Buscar carrito o producto"
-            aria-label="Buscar carrito o producto"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </InputGroup>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Estado
-          </span>
-          <CustomSelect
-            options={statusOptions}
-            title="Estado"
-            value={statusFilter}
-            onChange={(value) => setStatusFilter(value as StatusFilter)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Ordenar por
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {sortFields.map(({ field, label }) => {
-              const isActive = sort?.field === field;
-              const direction = sort?.direction;
+      <section className="mx-2 my-2 flex shrink-0 flex-row items-center justify-between gap-2">
+        <div className="flex flex-row items-center gap-1">
+          <SheetCustom
+            title="Filtros"
+            side="top"
+            button={
+              <button type="button" aria-label="Abrir filtros">
+                {hasActiveFilters ? (
+                  <Filter className="size-6" />
+                ) : (
+                  <FilterX className="size-6" />
+                )}
+              </button>
+            }
+            body={
+              <div className="mb-5 flex flex-col gap-4 px-2">
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Estado
+                  </span>
+                  <CustomSelect
+                    options={statusOptions}
+                    title="Estado"
+                    value={statusFilter}
+                    onChange={(value) =>
+                      setStatusFilter(value as StatusFilter)
+                    }
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Ordenar por
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {sortFields.map(({ field, label }) => {
+                      const isActive = sort?.field === field;
+                      const direction = sort?.direction;
 
-              return (
-                <Button
-                  key={field}
-                  type="button"
-                  size="sm"
-                  variant={isActive ? "default" : "outline"}
-                  aria-pressed={isActive}
-                  aria-label={`Ordenar por ${label}, ${sortDirectionText(sort, field)}`}
-                  onClick={() => toggleSort(field)}
-                >
-                  {isActive ? (
-                    direction === "desc" ? (
-                      <ArrowDown />
-                    ) : (
-                      <ArrowUp />
-                    )
-                  ) : (
-                    <ArrowDownUp />
-                  )}
-                  {label}
-                </Button>
-              );
-            })}
-          </div>
+                      return (
+                        <Button
+                          key={field}
+                          type="button"
+                          size="sm"
+                          variant={isActive ? "default" : "outline"}
+                          aria-pressed={isActive}
+                          aria-label={`Ordenar por ${label}, ${sortDirectionText(sort, field)}`}
+                          onClick={() => toggleSort(field)}
+                        >
+                          {isActive ? (
+                            direction === "desc" ? (
+                              <ArrowDown />
+                            ) : (
+                              <ArrowUp />
+                            )
+                          ) : (
+                            <ArrowDownUp />
+                          )}
+                          {label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <Field>
+                  <Button type="button" onClick={clearFilters}>
+                    <FilterX className="size-5" />
+                    Eliminar filtros
+                  </Button>
+                </Field>
+              </div>
+            }
+          />
+          <SearchInput
+            placeholder="Buscar carrito o producto"
+            searchFunction={(value) => setSearch(value)}
+            value={search}
+            animate={false}
+          />
         </div>
-        <p className="text-xs text-muted-foreground">
-          {filteredCarts.length} de {visibleCarts.length} carritos
-          {sort
-            ? ` · ${sort.direction === "desc" ? "mayor a menor" : "menor a mayor"}`
-            : " · más recientes primero"}
-        </p>
       </section>
+      <p className="mx-3 mb-1 text-xs text-muted-foreground">
+        {filteredCarts.length} de {visibleCarts.length} carritos
+        {sort
+          ? ` · ${sort.direction === "desc" ? "mayor a menor" : "menor a mayor"}`
+          : " · más recientes primero"}
+      </p>
 
       <section className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-6">
         {visibleCarts.length === 0 ? (
@@ -483,11 +521,27 @@ export function CartSalesList({
             const isSelling =
               sellMutation.isPending && sellMutation.variables?.id === cart.id;
             const actionsDisabled = isDeleting || isSelling;
+            const unavailableItems = cart.items.filter(isCartItemUnavailable);
+            const hasUnavailableItems =
+              cart.status === "no_vendido" &&
+              unavailableItems.length > 0;
+            const isCartEmpty = cart.items.length === 0;
+            const sellDisabled =
+              actionsDisabled || hasUnavailableItems || isCartEmpty;
 
             return (
               <article
                 key={cart.id}
-                className="h-auto w-full rounded-2xl p-3 shadow-[3px_3px_4px_1px] shadow-gray-300"
+                className={`h-auto w-full rounded-2xl p-3 shadow-[3px_3px_4px_1px] shadow-gray-300 ${
+                  cart.status === "no_vendido"
+                    ? "cursor-pointer transition-colors hover:bg-muted/30"
+                    : ""
+                }`}
+                onClick={() => {
+                  if (cart.status === "no_vendido" && !actionsDisabled) {
+                    setEditingCart(cart);
+                  }
+                }}
               >
                 <header className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -519,63 +573,87 @@ export function CartSalesList({
                   </div>
                 </header>
 
+                {hasUnavailableItems ? (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                    <p>
+                      Producto ya no disponible:{" "}
+                      {unavailableItems
+                        .map(
+                          (item) =>
+                            `${item.productName} (stock actual: ${item.productStock})`,
+                        )
+                        .join(", ")}
+                      . Elimínalo del carrito para poder registrar la venta.
+                    </p>
+                  </div>
+                ) : null}
+
                 {cart.items.length > 0 ? (
                   <div className="mt-3 border-t border-border pt-2">
                     <p className="mb-1 text-xs font-medium text-muted-foreground">
                       Desglose
                     </p>
                     <ul className="flex flex-col gap-2">
-                      {cart.items.map((item) => (
-                        <li key={item.id} className="flex items-center gap-2">
-                          {item.productImageUrl ? (
-                            <Image
-                              src={item.productImageUrl}
-                              alt={item.productName}
-                              width={44}
-                              height={44}
-                              className="size-11 shrink-0 rounded-md object-cover"
-                            />
-                          ) : null}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium">
-                              {item.productName}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {item.amount} × {formatCurrency(item.price)}
-                            </p>
-                          </div>
-                          <span className="shrink-0 text-sm font-medium">
-                            {formatCurrency(item.amount * item.price)}
-                          </span>
-                        </li>
-                      ))}
+                      {cart.items.map((item) => {
+                        const itemUnavailable =
+                          cart.status === "no_vendido" &&
+                          isCartItemUnavailable(item);
+
+                        return (
+                          <li
+                            key={item.id}
+                            className={`flex items-center gap-2 ${
+                              itemUnavailable
+                                ? "rounded-md bg-destructive/5 p-1"
+                                : ""
+                            }`}
+                          >
+                            {item.productImageUrl ? (
+                              <Image
+                                src={item.productImageUrl}
+                                alt={item.productName}
+                                width={44}
+                                height={44}
+                                className="size-11 shrink-0 rounded-md object-cover"
+                              />
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <p className="flex items-center gap-2 truncate text-sm font-medium">
+                                <span className="truncate">
+                                  {item.productName}
+                                </span>
+                                {itemUnavailable ? (
+                                  <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                                    No disponible
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {item.amount} × {formatCurrency(item.price)}
+                                {itemUnavailable
+                                  ? ` · Stock actual: ${item.productStock}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-sm font-medium">
+                              {formatCurrency(item.amount * item.price)}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
+                ) : cart.status === "no_vendido" ? (
+                  <p className="mt-3 rounded-md border border-dashed border-border p-2 text-xs text-muted-foreground">
+                    El carrito está vacío. Agrega productos para poder venderlo.
+                  </p>
                 ) : null}
 
-                <footer className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-2">
-                  {cart.status === "no_vendido" ? (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditingCart(cart)}
-                        disabled={actionsDisabled}
-                      >
-                        <Pencil />
-                        Editar
-                      </Button>
-                      <SellCartDialog
-                        cart={cart}
-                        phoneNumber={phoneNumber}
-                        onPhoneNumberChange={setPhoneNumber}
-                        isSelling={isSelling}
-                        disabled={actionsDisabled}
-                        onConfirm={handleSell}
-                      />
-                    </>
-                  ) : null}
+                <footer
+                  className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-2"
+                  onClick={(event) => event.stopPropagation()}
+                >
                   <AlertDialogDelete
                     onDelete={(id) => deleteMutation.mutate({ id })}
                     id={cart.id}
@@ -606,6 +684,16 @@ export function CartSalesList({
                         : "Se eliminará el carrito y sus productos. Esta acción no se puede deshacer."
                     }
                   />
+                  {cart.status === "no_vendido" ? (
+                    <SellCartDialog
+                      cart={cart}
+                      phoneNumber={phoneNumber}
+                      onPhoneNumberChange={setPhoneNumber}
+                      isSelling={isSelling}
+                      disabled={sellDisabled}
+                      onConfirm={handleSell}
+                    />
+                  ) : null}
                 </footer>
               </article>
             );
@@ -620,11 +708,13 @@ export function CartSalesList({
             if (!open) setEditingCart(null);
           }}
           title="Editar carrito"
+          hideFooter
           formBody={
             <CartEditForm
               key={editingCart.id}
               cart={editingCart}
               products={products}
+              onCancel={() => setEditingCart(null)}
             />
           }
         />

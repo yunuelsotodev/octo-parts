@@ -249,8 +249,9 @@ export const deliverSaleReceipt = async (
       // El portapapeles puede no estar disponible; la imagen ya se descargó.
     }
 
-    const message = `Venta ${cart.name ?? ""}\nTotal: ${formatCurrency(cart.total)}\nTe comparto el comprobante.`;
-    const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
+    // WhatsApp no permite adjuntar imágenes mediante wa.me (solo texto).
+    // Abrimos el chat sin mensaje para que el usuario pegue la imagen copiada.
+    const whatsappUrl = `https://wa.me/${phoneNumber}`;
     const link = document.createElement("a");
     link.href = whatsappUrl;
     link.target = "_blank";

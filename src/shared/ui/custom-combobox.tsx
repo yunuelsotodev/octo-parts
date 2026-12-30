@@ -78,6 +78,9 @@ export function CustomCombobox({ list, value, onChange, invalid, placeholder = "
     <Combobox
       items={list}
       value={currentValue}
+      itemToStringLabel={(itemValue) =>
+        list.find((item) => item.value === itemValue)?.label ?? itemValue
+      }
       open={open}
       onOpenChange={(nextOpen) => setOpen(nextOpen)}
       onValueChange={(nextValue) => handleSelected(nextValue)}

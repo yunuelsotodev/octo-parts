@@ -19,10 +19,23 @@ export const auth = betterAuth({
       verification: verifications,
     },
   }),
-  baseURL: process.env.BETTER_AUTH_URL!,
+  baseURL: {
+    allowedHosts: [
+      "localhost:3000",
+      "127.0.0.1:3000",
+      "octo-parts.yunuel.dev",
+      "*.trycloudflare.com",
+    ],
+    fallback: process.env.BETTER_AUTH_URL!,
+    protocol: "auto",
+  },
+  advanced: {
+    trustedProxyHeaders: true,
+  },
   secret: process.env.BETTER_AUTH_SECRET!,
   trustedOrigins: [
     "http://localhost:3000",
+    "https://octo-parts.yunuel.dev",
     "https://*.trycloudflare.com",
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
   ],

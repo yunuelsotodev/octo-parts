@@ -3,6 +3,7 @@ export type CartItem = Readonly<{
   productId: string;
   productName: string;
   productImageUrl: string | null;
+  productStock: number;
   amount: number;
   price: number;
 }>;

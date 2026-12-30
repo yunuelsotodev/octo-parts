@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -7,6 +8,7 @@ import {
   inArray,
   lte,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import type { Db } from "@/infrastructure/persistence/drizzle/client";
@@ -112,7 +114,11 @@ export const makeDrizzleProductRepository = (
       const rows = await db.query.products.findMany({
         where: conditions.length > 0 ? and(...conditions) : undefined,
         with: { images: true },
-        orderBy: [desc(products.createdAt)],
+        orderBy: [
+          asc(sql`case when ${products.stock} > 0 then 0 else 1 end`),
+          desc(products.createdAt),
+          desc(products.id),
+        ],
         limit: take,
         offset: (page - 1) * take,
       });

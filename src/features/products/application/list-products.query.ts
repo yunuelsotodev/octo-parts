@@ -14,6 +14,18 @@ export type ListProductsQueryInput = Readonly<{
 export const makeListProductsQuery =
   (productRepo: ProductRepository) =>
   async (input: ListProductsQueryInput): Promise<ProductListDto> => {
-    const products = await productRepo.findMany(input);
-    return { items: products.map(productToDto) };
+    const page = input.page ?? 1;
+    const take = input.take ?? 10;
+    const products = await productRepo.findMany({
+      ...input,
+      page,
+      take: take + 1,
+    });
+    const hasMore = products.length > take;
+    const items = hasMore ? products.slice(0, take) : products;
+
+    return {
+      items: items.map(productToDto),
+      nextPage: hasMore ? page + 1 : null,
+    };
   };

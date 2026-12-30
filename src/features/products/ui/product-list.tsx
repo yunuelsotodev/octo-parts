@@ -41,6 +41,10 @@ export function ProductList({ products, brands, models, years }: Props) {
     setOpenSheetBottom(true);
   }, []);
 
+  const handleCartAdded = useCallback(() => {
+    setOpenSheetBottom(false);
+  }, []);
+
   return (
     <>
       <div className="flex flex-col items-start justify-center gap-2">
@@ -80,7 +84,13 @@ export function ProductList({ products, brands, models, years }: Props) {
       <SheetCustom
         title="Selecciona carrito y agrega"
         side="bottom"
-        body={<AddProductCart key={selectedId ?? "cart"} product={selected} />}
+        body={
+          <AddProductCart
+            key={selectedId ?? "cart"}
+            product={selected}
+            onAdded={handleCartAdded}
+          />
+        }
         open={openSheetBottom}
         onOpenChange={setOpenSheetBottom}
       />

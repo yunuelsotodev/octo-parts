@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     "192.168.1.143",
     "localhost",
+    "octo-parts.yunuel.dev",
+    "*.yunuel.dev",
     "emotional-dis-emerging-velocity.trycloudflare.com",
     "*.trycloudflare.com",
   ],

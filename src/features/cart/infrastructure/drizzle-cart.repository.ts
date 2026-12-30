@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/infrastructure/persistence/drizzle/client";
 import {
   carts,
@@ -22,6 +22,7 @@ type CartRowWithItems = Readonly<{
     price: number;
     product: {
       name: string;
+      stock: number;
       images: readonly { url: string }[];
     };
   }[];
@@ -39,6 +40,7 @@ const cartRowToDomain = (row: CartRowWithItems): Cart => ({
     productId: item.productId,
     productName: item.product.name,
     productImageUrl: item.product.images[0]?.url ?? null,
+    productStock: item.product.stock,
     amount: item.amount,
     price: item.price,
   })),
@@ -109,7 +111,9 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository => {
         const [product] = await tx
           .select({
             id: products.id,
+            name: products.name,
             price: products.price,
+            stock: products.stock,
           })
           .from(products)
           .where(eq(products.id, productId))
@@ -117,6 +121,25 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository => {
 
         if (!product) {
           throw new Error("PRODUCT_NOT_FOUND");
+        }
+
+        const [existingItem] = await tx
+          .select({ amount: productCarts.amount })
+          .from(productCarts)
+          .where(
+            and(
+              eq(productCarts.cartId, currentCartId),
+              eq(productCarts.productId, productId),
+            ),
+          )
+          .limit(1);
+
+        const nextAmount = (existingItem?.amount ?? 0) + amount;
+
+        if (nextAmount > product.stock) {
+          throw new Error(
+            `INSUFFICIENT_STOCK:${product.stock}:${product.name}`,
+          );
         }
 
         await tx
@@ -182,13 +205,38 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository => {
           throw new Error("CART_ALREADY_SOLD");
         }
 
-        const existingProducts = await tx
-          .select({ id: products.id })
-          .from(products)
-          .where(inArray(products.id, productIds));
+        const existingProducts =
+          productIds.length > 0
+            ? await tx
+                .select({
+                  id: products.id,
+                  name: products.name,
+                  stock: products.stock,
+                })
+                .from(products)
+                .where(inArray(products.id, productIds))
+            : [];
 
         if (existingProducts.length !== productIds.length) {
           throw new Error("PRODUCT_NOT_FOUND");
+        }
+
+        const productById = new Map(
+          existingProducts.map((product) => [product.id, product]),
+        );
+
+        for (const item of items) {
+          const product = productById.get(item.productId);
+
+          if (!product) {
+            throw new Error("PRODUCT_NOT_FOUND");
+          }
+
+          if (item.amount > product.stock) {
+            throw new Error(
+              `INSUFFICIENT_STOCK:${product.stock}:${product.name}`,
+            );
+          }
         }
 
         const total = Number(
@@ -208,14 +256,16 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository => {
           })
           .where(eq(carts.id, id));
 
-        await tx.insert(productCarts).values(
-          items.map((item) => ({
-            cartId: id,
-            productId: item.productId,
-            amount: item.amount,
-            price: item.price,
-          })),
-        );
+        if (items.length > 0) {
+          await tx.insert(productCarts).values(
+            items.map((item) => ({
+              cartId: id,
+              productId: item.productId,
+              amount: item.amount,
+              price: item.price,
+            })),
+          );
+        }
       });
 
       const cart = await findCartById(id);
@@ -245,25 +295,88 @@ export const makeDrizzleCartRepository = (db: Db): CartRepository => {
     },
 
     sellCart: async (id) => {
-      const cart = await findCartById(id);
-
-      if (!cart) {
-        throw new Error("CART_NOT_FOUND");
-      }
-
-      if (cart.status === "vendido") {
-        throw new Error("CART_ALREADY_SOLD");
-      }
-
       await db.transaction(async (tx) => {
-        for (const item of cart.items) {
-          await tx
+        const [existingCart] = await tx
+          .select({ id: carts.id, status: carts.status })
+          .from(carts)
+          .where(eq(carts.id, id))
+          .limit(1)
+          .for("update");
+
+        if (!existingCart) {
+          throw new Error("CART_NOT_FOUND");
+        }
+
+        if (existingCart.status === "vendido") {
+          throw new Error("CART_ALREADY_SOLD");
+        }
+
+        const cartItems = await tx
+          .select({
+            productId: productCarts.productId,
+            amount: productCarts.amount,
+          })
+          .from(productCarts)
+          .where(eq(productCarts.cartId, id));
+
+        if (cartItems.length === 0) {
+          throw new Error("CART_EMPTY");
+        }
+
+        const productIds = cartItems
+          .map((item) => item.productId)
+          .sort((a, b) => a.localeCompare(b));
+
+        const lockedProducts = await tx
+          .select({
+            id: products.id,
+            name: products.name,
+            stock: products.stock,
+          })
+          .from(products)
+          .where(inArray(products.id, productIds))
+          .orderBy(asc(products.id))
+          .for("update");
+
+        const productById = new Map(
+          lockedProducts.map((product) => [product.id, product]),
+        );
+
+        for (const item of cartItems) {
+          const product = productById.get(item.productId);
+
+          if (!product) {
+            throw new Error(`PRODUCT_NOT_FOUND:${item.productId}`);
+          }
+
+          if (product.stock < item.amount) {
+            throw new Error(
+              `INSUFFICIENT_STOCK:${product.stock}:${product.name}`,
+            );
+          }
+        }
+
+        for (const item of cartItems) {
+          const product = productById.get(item.productId);
+          const [updatedProduct] = await tx
             .update(products)
             .set({
-              stock: sql`greatest(${products.stock} - ${item.amount}, 0)`,
+              stock: sql`${products.stock} - ${item.amount}`,
               updatedAt: new Date(),
             })
-            .where(eq(products.id, item.productId));
+            .where(
+              and(
+                eq(products.id, item.productId),
+                gte(products.stock, item.amount),
+              ),
+            )
+            .returning({ id: products.id });
+
+          if (!updatedProduct) {
+            throw new Error(
+              `INSUFFICIENT_STOCK:${product?.stock ?? 0}:${product?.name ?? ""}`,
+            );
+          }
         }
 
         await tx

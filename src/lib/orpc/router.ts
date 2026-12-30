@@ -19,6 +19,7 @@ import {
   updateProduct,
 } from "@/features/products/transport/product.handler";
 import { searchProducts } from "@/features/scraper/transport/scraper.handler";
+import { getStatement } from "@/features/statements/transport/statement.handler";
 import { appContract } from "./contract";
 import type { AppContext } from "./context";
 
@@ -46,6 +47,9 @@ export const router = os.router({
   },
   scraper: {
     search: searchProducts,
+  },
+  statements: {
+    get: getStatement,
   },
 });
 

@@ -1,8 +1,11 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { Filter, FilterX, Plus } from "lucide-react";
 import { orpc } from "@/lib/orpc/client";
 import {
@@ -15,6 +18,7 @@ import { Button } from "@/shared/ui/button";
 import { ModalAdd } from "@/shared/ui/modal-add";
 import SearchInput from "@/shared/ui/search-input";
 import SheetCustom from "@/shared/ui/sheet-custom";
+import { Spinner } from "@/shared/ui/spinner";
 import type { ProductFilters as ProductFiltersType } from "@/shared/types/product-filters";
 import { ProductFilters } from "./product-filters";
 import { ProductForm } from "./product-form";
@@ -26,11 +30,36 @@ export function ProductsPage({ filters }: Readonly<{ filters: ProductFiltersType
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
-  const productsQuery = useSuspenseQuery(
-    orpc.products.list.queryOptions({ input: { filters } }),
+  const productsQuery = useSuspenseInfiniteQuery(
+    orpc.products.list.infiniteOptions({
+      input: (page) => ({ filters, page, take: 10 }),
+      initialPageParam: 1,
+      getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,
+    }),
   );
   const brandsQuery = useSuspenseQuery(orpc.catalog.brands.queryOptions());
   const modelsQuery = useSuspenseQuery(orpc.catalog.models.queryOptions());
+
+  const products = productsQuery.data.pages.flatMap((page) => page.items);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = productsQuery;
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || !hasNextPage || isFetchingNextPage) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   const years = getYears();
 
@@ -115,11 +144,25 @@ export function ProductsPage({ filters }: Readonly<{ filters: ProductFiltersType
         aria-busy={isPending}
       >
         <ProductList
-          products={productsQuery.data.items}
+          products={products}
           brands={brandsQuery.data}
           models={modelsQuery.data}
           years={years}
         />
+        <div ref={loadMoreRef} className="h-1 w-full" aria-hidden="true" />
+        {isFetchingNextPage ? (
+          <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+            <Spinner />
+            Cargando más productos...
+          </div>
+        ) : null}
+        {!hasNextPage ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">
+            {products.length === 0
+              ? "No hay productos para mostrar."
+              : "Ya no hay más productos."}
+          </p>
+        ) : null}
         <br />
         <br />
         <br />

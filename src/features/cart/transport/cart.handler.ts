@@ -21,6 +21,18 @@ const sellCartUseCase = makeSellCartUseCase(cartRepo);
 
 const os = implement({ cart: cartContract }).$context<AppContext>();
 
+const insufficientStockDetail = (message: string) => {
+  const [, stockValue, ...nameParts] = message.split(":");
+  const stock = Number(stockValue);
+  const productName = nameParts.join(":");
+
+  if (stock > 0) {
+    return `No hay suficiente stock para "${productName}". Disponible: ${stock}.`;
+  }
+
+  return `El producto "${productName}" ya no está disponible (sin stock). Elimínalo del carrito para continuar.`;
+};
+
 const requireAdmin = os.middleware(async ({ context, next, errors }) => {
   const session = await auth.api.getSession({ headers: context.headers });
 
@@ -51,6 +63,15 @@ export const addCartItem = os.cart.add
         });
       }
 
+      if (
+        error instanceof Error &&
+        error.message.startsWith("INSUFFICIENT_STOCK:")
+      ) {
+        throw errors.VALIDATION({
+          data: { detail: insufficientStockDetail(error.message) },
+        });
+      }
+
       throw errors.INTERNAL();
     }
   });
@@ -76,6 +97,15 @@ export const updateCart = os.cart.update
       if (error instanceof Error && error.message === "PRODUCT_NOT_FOUND") {
         throw errors.VALIDATION({
           data: { detail: "Uno de los productos del carrito no existe" },
+        });
+      }
+
+      if (
+        error instanceof Error &&
+        error.message.startsWith("INSUFFICIENT_STOCK:")
+      ) {
+        throw errors.VALIDATION({
+          data: { detail: insufficientStockDetail(error.message) },
         });
       }
 
@@ -120,6 +150,24 @@ export const sellCart = os.cart.sell
       if (error instanceof Error && error.message === "CART_NOT_FOUND") {
         throw errors.NOT_FOUND({
           data: { resource: "cart", id: input.id },
+        });
+      }
+
+      if (error instanceof Error && error.message === "CART_EMPTY") {
+        throw errors.VALIDATION({
+          data: {
+            detail:
+              "El carrito está vacío. Agrega productos antes de venderlo.",
+          },
+        });
+      }
+
+      if (
+        error instanceof Error &&
+        error.message.startsWith("INSUFFICIENT_STOCK:")
+      ) {
+        throw errors.VALIDATION({
+          data: { detail: insufficientStockDetail(error.message) },
         });
       }
 

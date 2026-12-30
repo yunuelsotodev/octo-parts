@@ -83,8 +83,9 @@ function ProductCard({
           <button
             type="button"
             aria-label="Agregar al carrito"
-            className="rounded-full p-2 transition-all duration-100 active:bg-blue-300 active:text-amber-50"
+            className="rounded-full p-2 transition-all duration-100 active:bg-blue-300 active:text-amber-50 disabled:cursor-not-allowed disabled:opacity-40"
             onClick={() => onOpenSheetBottom?.(product.id)}
+            disabled={product.stock <= 0}
           >
             <ShoppingCart className="size-6" />
           </button>

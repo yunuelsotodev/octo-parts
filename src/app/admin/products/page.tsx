@@ -26,7 +26,13 @@ export default async function ProductsRoute({
   const queryClient = getQueryClient();
 
   await Promise.all([
-    prefetch(orpcServer.products.list.queryOptions({ input: { filters } })),
+    prefetch(
+      orpcServer.products.list.infiniteOptions({
+        input: (page) => ({ filters, page, take: 10 }),
+        initialPageParam: 1,
+        getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,
+      }),
+    ),
     prefetch(orpcServer.catalog.brands.queryOptions()),
     prefetch(orpcServer.catalog.models.queryOptions()),
     prefetch(orpcServer.cart.list.queryOptions()),
