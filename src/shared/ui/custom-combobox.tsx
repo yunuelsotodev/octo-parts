@@ -9,7 +9,13 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/shared/ui/combobox"
+import { Button } from "@/shared/ui/button"
 import { Option } from "@/shared/types/option"
+
+interface AddAction {
+  label: string
+  onSelect: (typedValue: string) => void
+}
 
 interface Props {
   list: Option[]
@@ -23,16 +29,22 @@ interface Props {
    * ningún elemento de la lista.
    */
   allowCustomValue?: boolean
+  addAction?: AddAction
 }
 
-export function CustomCombobox({ list, value, onChange, invalid, placeholder = "Modelo", functionChange, allowCustomValue = false }: Props) {
+export function CustomCombobox({ list, value, onChange, invalid, placeholder = "Modelo", functionChange, allowCustomValue = false, addAction }: Props) {
   const currentValue = value ?? '';
   const [inputText, setInputText] = useState(currentValue);
   const [syncedValue, setSyncedValue] = useState(currentValue);
+  const [typedValue, setTypedValue] = useState(currentValue);
+  const [open, setOpen] = useState(false);
 
-  if (allowCustomValue && currentValue !== syncedValue) {
+  if (currentValue !== syncedValue) {
     setSyncedValue(currentValue);
-    setInputText(currentValue);
+    if (allowCustomValue) {
+      setInputText(currentValue);
+    }
+    setTypedValue(currentValue);
   }
 
   const handleSelected = (nextValue: string | null): void => {
@@ -42,6 +54,7 @@ export function CustomCombobox({ list, value, onChange, invalid, placeholder = "
       setInputText(selectedValue);
     }
 
+    setTypedValue(selectedValue);
     onChange?.(selectedValue);
     functionChange?.(selectedValue);
   }
@@ -53,23 +66,47 @@ export function CustomCombobox({ list, value, onChange, invalid, placeholder = "
       return;
     }
 
-    setInputText(nextValue);
-    onChange?.(nextValue);
+    setTypedValue(nextValue);
+
+    if (allowCustomValue) {
+      setInputText(nextValue);
+      onChange?.(nextValue);
+    }
   }
 
   return (
     <Combobox
       items={list}
       value={currentValue}
+      open={open}
+      onOpenChange={(nextOpen) => setOpen(nextOpen)}
       onValueChange={(nextValue) => handleSelected(nextValue)}
+      onInputValueChange={handleInputChange}
       {...(allowCustomValue && {
         inputValue: inputText,
-        onInputValueChange: handleInputChange,
       })}
     >
       <ComboboxInput placeholder={placeholder} className={'w-full flex-1'} aria-invalid={invalid || undefined} />
       <ComboboxContent>
-        <ComboboxEmpty>No se encontro.</ComboboxEmpty>
+        <ComboboxEmpty className="flex-col gap-2 py-3">
+          <span>No se encontro.</span>
+          {
+            addAction && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setOpen(false);
+                  addAction.onSelect(typedValue);
+                }}
+              >
+                {addAction.label}
+              </Button>
+            )
+          }
+        </ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item.value} value={item.value}>

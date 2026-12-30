@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -33,6 +33,20 @@ import {
 } from "../application/product.schema";
 
 type AcceptedMime = (typeof ACCEPTED_IMAGE_TYPES)[number];
+type AddPanel = "brand" | "model" | null;
+
+const normalizeCatalogValue = (value: string) =>
+  value.trim().toLocaleLowerCase();
+
+const cloneBrands = (list: readonly BrandDto[]): BrandDto[] =>
+  list.map((brand) => ({
+    id: brand.id,
+    name: brand.name,
+    models: brand.models.map((model) => ({ ...model })),
+  }));
+
+const cloneModels = (list: readonly ModelDto[]): ModelDto[] =>
+  list.map((model) => ({ ...model }));
 
 interface Props {
   product?: ProductDto;
@@ -41,9 +55,6 @@ interface Props {
   years: readonly Option[];
   onSuccess?: () => void;
 }
-
-const toOptionList = (models: readonly ModelDto[]): Option[] =>
-  models.map((model) => ({ label: model.name, value: model.name }));
 
 export function ProductForm({
   models,
@@ -55,24 +66,29 @@ export function ProductForm({
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const [modelListState, setModelListState] = useState<Option[]>(
-    toOptionList(models),
+  const [brandsState, setBrandsState] = useState<BrandDto[]>(() =>
+    cloneBrands(brands),
   );
+  const [allModelsState, setAllModelsState] = useState<ModelDto[]>(() =>
+    cloneModels(models),
+  );
+  const [addPanel, setAddPanel] = useState<AddPanel>(null);
+  const [newBrandName, setNewBrandName] = useState("");
+  const [newModelName, setNewModelName] = useState("");
+  const [newModelBrand, setNewModelBrand] = useState("");
+  const [isSavingCatalog, setIsSavingCatalog] = useState(false);
+
   const [existImages, setExistImages] = useState<readonly ExistingImage[]>(
     product?.images ?? [],
   );
 
-  const brandList: Option[] = brands.map((brand) => ({
-    value: brand.name,
-    label: brand.name,
-  }));
+  useEffect(() => {
+    setBrandsState(cloneBrands(brands));
+  }, [brands]);
 
-  const handleModel = (brandName: string | null) => {
-    const brand = brands.find((item) => item.name === brandName);
-    setModelListState(
-      brand ? toOptionList(brand.models) : toOptionList(models),
-    );
-  };
+  useEffect(() => {
+    setAllModelsState(cloneModels(models));
+  }, [models]);
 
   const handleMutationSuccess = (message: string) => {
     toast.success(message, { position: "top-center", richColors: true });
@@ -114,12 +130,21 @@ export function ProductForm({
     }),
   );
 
+  const createBrandMutation = useMutation(
+    orpc.catalog.createBrand.mutationOptions(),
+  );
+
+  const createModelMutation = useMutation(
+    orpc.catalog.createModel.mutationOptions(),
+  );
+
   const {
     register,
     control,
     handleSubmit,
     setValue,
     getValues,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ProductFormType>({
     resolver: zodResolver(productFormSchema),
@@ -223,6 +248,204 @@ export function ProductForm({
   const isPending =
     isSubmitting || createMutation.isPending || updateMutation.isPending;
 
+  const selectedBrand = watch("brand");
+  const selectedBrandEntry = brandsState.find(
+    (brand) =>
+      normalizeCatalogValue(brand.name) ===
+      normalizeCatalogValue(selectedBrand ?? ""),
+  );
+
+  const brandList: Option[] = brandsState.map((brand) => ({
+    value: brand.name,
+    label: brand.name,
+  }));
+
+  const availableModelNames = selectedBrandEntry
+    ? selectedBrandEntry.models.map((model) => model.name)
+    : allModelsState.map((model) => model.name);
+
+  const modelList: Option[] = Array.from(new Set(availableModelNames)).map(
+    (name) => ({ value: name, label: name }),
+  );
+
+  const openBrandPanel = (typedValue = "") => {
+    if (isSavingCatalog) return;
+    setNewBrandName(typedValue.trim());
+    setAddPanel("brand");
+  };
+
+  const openModelPanel = (typedValue = "") => {
+    if (isSavingCatalog) return;
+    setNewModelName(typedValue.trim());
+    setNewModelBrand((getValues("brand") ?? "").trim());
+    setAddPanel("model");
+  };
+
+  const closeCatalogPanel = () => {
+    if (isSavingCatalog) return;
+    setAddPanel(null);
+  };
+
+  const handleCatalogPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLInputElement && event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (addPanel === "brand") void handleAddBrand();
+      if (addPanel === "model") void handleAddModel();
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCatalogPanel();
+    }
+  };
+
+  const handleAddBrand = async () => {
+    const name = newBrandName.trim();
+
+    if (!name) {
+      toast.error("Escribe el nombre de la nueva marca.", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+
+    const alreadyExists = brandsState.some(
+      (brand) =>
+        normalizeCatalogValue(brand.name) === normalizeCatalogValue(name),
+    );
+
+    setIsSavingCatalog(true);
+
+    try {
+      const brand = await createBrandMutation.mutateAsync({ name });
+
+      setBrandsState((prev) => {
+        const index = prev.findIndex(
+          (item) =>
+            normalizeCatalogValue(item.name) ===
+            normalizeCatalogValue(brand.name),
+        );
+
+        if (index === -1) return [...prev, brand];
+        return prev.map((item, i) => (i === index ? brand : item));
+      });
+
+      setValue("brand", brand.name, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      setValue("model", "", { shouldValidate: true, shouldDirty: true });
+      setNewBrandName("");
+      setAddPanel(null);
+      queryClient.invalidateQueries();
+      toast.success(
+        alreadyExists
+          ? `La marca ${brand.name} ya existía y fue seleccionada.`
+          : `Marca ${brand.name} agregada al catálogo.`,
+        { position: "top-center", richColors: true },
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo agregar la marca, favor de intentar más tarde.",
+        { position: "top-center", richColors: true },
+      );
+    } finally {
+      setIsSavingCatalog(false);
+    }
+  };
+
+  const handleAddModel = async () => {
+    const name = newModelName.trim();
+    const brandName = newModelBrand.trim();
+
+    if (!name) {
+      toast.error("Escribe el nombre del nuevo modelo.", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+
+    if (!brandName) {
+      toast.error("Escribe la marca del nuevo modelo.", {
+        position: "top-center",
+        richColors: true,
+      });
+      return;
+    }
+
+    const existingBrand = brandsState.find(
+      (brand) =>
+        normalizeCatalogValue(brand.name) ===
+        normalizeCatalogValue(brandName),
+    );
+    const modelExists =
+      existingBrand?.models.some(
+        (model) =>
+          normalizeCatalogValue(model.name) === normalizeCatalogValue(name),
+      ) ?? false;
+
+    setIsSavingCatalog(true);
+
+    try {
+      const { brand, model } = await createModelMutation.mutateAsync({
+        modelName: name,
+        brandName,
+      });
+
+      setBrandsState((prev) => {
+        const index = prev.findIndex(
+          (item) =>
+            normalizeCatalogValue(item.name) ===
+            normalizeCatalogValue(brand.name),
+        );
+
+        if (index === -1) return [...prev, brand];
+        return prev.map((item, i) => (i === index ? brand : item));
+      });
+
+      setAllModelsState((prev) => {
+        const exists = prev.some((item) => item.id === model.id);
+        return exists ? prev : [...prev, model];
+      });
+
+      setValue("brand", brand.name, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      setValue("model", model.name, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      setNewModelName("");
+      setNewModelBrand("");
+      setAddPanel(null);
+      queryClient.invalidateQueries();
+      toast.success(
+        modelExists
+          ? `El modelo ${model.name} ya existía para ${brand.name} y fue seleccionado.`
+          : `Modelo ${model.name} agregado a ${brand.name}.`,
+        { position: "top-center", richColors: true },
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo agregar el modelo, favor de intentar más tarde.",
+        { position: "top-center", richColors: true },
+      );
+    } finally {
+      setIsSavingCatalog(false);
+    }
+  };
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} method="POST">
       <div className="-mx-4 mb-0 max-h-[60vh] overflow-y-auto px-4 no-scrollbar">
@@ -286,11 +509,60 @@ export function ProductForm({
                   value={field.value}
                   onChange={field.onChange}
                   invalid={fieldState.invalid}
-                  functionChange={handleModel}
+                  placeholder="Marca"
                   allowCustomValue
+                  addAction={
+                    addPanel === "brand"
+                      ? undefined
+                      : { label: "+ Agregar marca", onSelect: openBrandPanel }
+                  }
                 />
                 {fieldState.error ? (
                   <FieldError>*{fieldState.error.message}</FieldError>
+                ) : null}
+                {addPanel === "brand" ? (
+                  <div
+                    className="flex flex-col gap-2 rounded-md border border-input p-2"
+                    onKeyDown={handleCatalogPanelKeyDown}
+                  >
+                    <Field>
+                      <FieldLabel htmlFor="new-brand-name">Nueva marca</FieldLabel>
+                      <Input
+                        id="new-brand-name"
+                        placeholder="Ejem: Ferrari"
+                        value={newBrandName}
+                        onChange={(event) => setNewBrandName(event.target.value)}
+                        disabled={isSavingCatalog}
+                        autoFocus
+                      />
+                    </Field>
+                    <div className="flex flex-row justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={closeCatalogPanel}
+                        disabled={isSavingCatalog}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleAddBrand()}
+                        disabled={isSavingCatalog || !newBrandName.trim()}
+                      >
+                        {isSavingCatalog ? (
+                          <>
+                            <Spinner />
+                            Agregando
+                          </>
+                        ) : (
+                          "Agregar marca"
+                        )}
+                      </Button>
+                    </div>
+                  </div>
                 ) : null}
               </Field>
             )}
@@ -304,11 +576,17 @@ export function ProductForm({
                 <Field data-invalid={fieldState.invalid}>
                   <FieldLabel htmlFor="model">Modelo</FieldLabel>
                   <CustomCombobox
-                    list={modelListState}
+                    list={modelList}
                     value={field.value}
                     onChange={field.onChange}
                     invalid={fieldState.invalid}
+                    placeholder="Modelo"
                     allowCustomValue
+                    addAction={
+                      addPanel === "model"
+                        ? undefined
+                        : { label: "+ Agregar modelo", onSelect: openModelPanel }
+                    }
                   />
                   {fieldState.error ? (
                     <FieldError>*{fieldState.error.message}</FieldError>
@@ -344,8 +622,82 @@ export function ProductForm({
             />
           </div>
 
+          {addPanel === "model" ? (
+            <div
+              className="flex flex-col gap-3 rounded-md border border-input p-3"
+              onKeyDown={handleCatalogPanelKeyDown}
+            >
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">Agregar modelo nuevo</p>
+                <p className="text-xs text-muted-foreground">
+                  Si la marca no existe, también se agrega al catálogo.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="new-model-name">Modelo</FieldLabel>
+                  <Input
+                    id="new-model-name"
+                    placeholder="Ejem: Corolla"
+                    value={newModelName}
+                    onChange={(event) => setNewModelName(event.target.value)}
+                    disabled={isSavingCatalog}
+                    autoFocus={!newModelBrand.trim()}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="new-model-brand">Marca</FieldLabel>
+                  <Input
+                    id="new-model-brand"
+                    placeholder="Ejem: Toyota"
+                    list="new-model-brand-options"
+                    value={newModelBrand}
+                    onChange={(event) => setNewModelBrand(event.target.value)}
+                    disabled={isSavingCatalog}
+                    autoFocus={!!newModelBrand.trim()}
+                  />
+                  <datalist id="new-model-brand-options">
+                    {brandsState.map((brand) => (
+                      <option key={brand.id} value={brand.name} />
+                    ))}
+                  </datalist>
+                </Field>
+              </div>
+              <div className="flex flex-row justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={closeCatalogPanel}
+                  disabled={isSavingCatalog}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleAddModel()}
+                  disabled={
+                    isSavingCatalog ||
+                    !newModelName.trim() ||
+                    !newModelBrand.trim()
+                  }
+                >
+                  {isSavingCatalog ? (
+                    <>
+                      <Spinner />
+                      Agregando
+                    </>
+                  ) : (
+                    "Agregar modelo"
+                  )}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           <Field data-invalid={errors.description ? true : undefined}>
-            <FieldLabel htmlFor="description">Descripción</FieldLabel>
+            <FieldLabel htmlFor="description">Descripción (opcional)</FieldLabel>
             <InputGroup>
               <InputGroupTextarea
                 id="description"

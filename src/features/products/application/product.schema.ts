@@ -28,9 +28,7 @@ export const productFormSchema = z.object({
   brand: z.string(),
   model: z.string(),
   year: z.number().optional(),
-  description: z
-    .string()
-    .min(1, { message: "La descripcion es obligatoria" }),
+  description: z.string(),
   price: z
     .number({ message: "El precio debe de ser un numero" })
     .min(0, { message: "El precio debe ser mayor a 0" }),
@@ -94,7 +92,7 @@ const productPayloadSchema = z.object({
   brand: z.string().default(""),
   model: z.string().default(""),
   year: z.number().int().nullable().optional(),
-  description: z.string().min(1),
+  description: z.string(),
   price: z.number().min(0),
   stock: z.number().int().min(0),
   code: z.string().default(""),

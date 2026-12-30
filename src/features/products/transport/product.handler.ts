@@ -1,5 +1,5 @@
 import { implement } from "@orpc/server";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { auth } from "@/infrastructure/auth/auth";
 import { db } from "@/infrastructure/persistence/drizzle/client";
 import { makeDrizzleUnitOfWork } from "@/infrastructure/persistence/drizzle/unit-of-work";
@@ -36,6 +36,18 @@ const deleteProductUseCase = makeDeleteProductUseCase({
 
 const os = implement({ products: productContract }).$context<AppContext>();
 
+const runUseCase = async <A>(
+  effect: Effect.Effect<A, ApplicationError>,
+): Promise<A> => {
+  const exit = await Effect.runPromiseExit(effect);
+
+  if (Exit.isSuccess(exit)) {
+    return exit.value;
+  }
+
+  throw Cause.squash(exit.cause);
+};
+
 const requireAdmin = os.middleware(async ({ context, next, errors }) => {
   const session = await auth.api.getSession({ headers: context.headers });
 
@@ -58,7 +70,7 @@ export const createProduct = os.products.create
   .use(requireAdmin)
   .handler(async ({ input, errors }) => {
     try {
-      return await Effect.runPromise(createProductUseCase(input));
+      return await runUseCase(createProductUseCase(input));
     } catch (error) {
       if (error instanceof ApplicationError) {
         if (error.code === "VALIDATION") {
@@ -77,7 +89,7 @@ export const updateProduct = os.products.update
   .use(requireAdmin)
   .handler(async ({ input, errors }) => {
     try {
-      return await Effect.runPromise(updateProductUseCase(input));
+      return await runUseCase(updateProductUseCase(input));
     } catch (error) {
       if (error instanceof ApplicationError) {
         if (error.code === "VALIDATION") {
@@ -101,7 +113,7 @@ export const deleteProduct = os.products.delete
   .use(requireAdmin)
   .handler(async ({ input, errors }) => {
     try {
-      return await Effect.runPromise(deleteProductUseCase(input));
+      return await runUseCase(deleteProductUseCase(input));
     } catch (error) {
       if (error instanceof ApplicationError) {
         if (error.code === "VALIDATION") {

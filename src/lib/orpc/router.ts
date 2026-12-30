@@ -1,6 +1,11 @@
 import { implement } from "@orpc/server";
 import { addCartItem, listCarts } from "@/features/cart/transport/cart.handler";
-import { listBrands, listModels } from "@/features/catalog/transport/catalog.handler";
+import {
+  createBrand,
+  createModel,
+  listBrands,
+  listModels,
+} from "@/features/catalog/transport/catalog.handler";
 import {
   createProduct,
   deleteProduct,
@@ -23,6 +28,8 @@ export const router = os.router({
   catalog: {
     brands: listBrands,
     models: listModels,
+    createBrand,
+    createModel,
   },
   cart: {
     list: listCarts,
