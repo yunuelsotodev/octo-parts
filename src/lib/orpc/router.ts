@@ -18,6 +18,12 @@ import {
   listProducts,
   updateProduct,
 } from "@/features/products/transport/product.handler";
+import {
+  createEstablishment,
+  createPurchase,
+  listEstablishments,
+  listPurchases,
+} from "@/features/purchases/transport/purchase.handler";
 import { searchProducts } from "@/features/scraper/transport/scraper.handler";
 import { getStatement } from "@/features/statements/transport/statement.handler";
 import { appContract } from "./contract";
@@ -44,6 +50,12 @@ export const router = os.router({
     update: updateCart,
     delete: deleteCart,
     sell: sellCart,
+  },
+  purchases: {
+    list: listPurchases,
+    create: createPurchase,
+    establishments: listEstablishments,
+    createEstablishment,
   },
   scraper: {
     search: searchProducts,

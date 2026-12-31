@@ -1,6 +1,7 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -18,6 +19,7 @@ import { nanoid } from "nanoid";
 
 export const roleEnum = pgEnum("Role", ["user", "admin"]);
 export const cartStatusEnum = pgEnum("CartStatus", ["no_vendido", "vendido"]);
+export const purchaseTypeEnum = pgEnum("PurchaseType", ["producto", "gasto"]);
 
 /* ------------------------------------------------------------------ */
 /* Better Auth tables                                                 */
@@ -235,13 +237,33 @@ export const productCarts = pgTable(
   ],
 );
 
+export const establishments = pgTable("Establishment", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: text("name").notNull(),
+  address: text("address"),
+  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
 export const purchaseOrders = pgTable("PurchaseOrder", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => nanoid()),
+  type: purchaseTypeEnum("type").notNull().default("producto"),
   price: doublePrecision("price").notNull(),
+  salePrice: doublePrecision("salePrice"),
   amount: integer("amount").notNull(),
   description: text("description"),
+  purchaseDate: date("purchaseDate", { mode: "string" })
+    .notNull()
+    .default(sql`CURRENT_DATE`),
+  placeId: text("placeId").references(() => establishments.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
   updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
     .defaultNow()
@@ -306,6 +328,14 @@ export const purchaseOrdersRelations = relations(purchaseOrders, ({ one }) => ({
     fields: [purchaseOrders.productId],
     references: [products.id],
   }),
+  place: one(establishments, {
+    fields: [purchaseOrders.placeId],
+    references: [establishments.id],
+  }),
+}));
+
+export const establishmentsRelations = relations(establishments, ({ many }) => ({
+  purchaseOrders: many(purchaseOrders),
 }));
 
 /* ------------------------------------------------------------------ */
@@ -321,4 +351,6 @@ export type ImageRow = typeof images.$inferSelect;
 export type CartStatus = (typeof cartStatusEnum.enumValues)[number];
 export type CartRow = typeof carts.$inferSelect;
 export type ProductCartRow = typeof productCarts.$inferSelect;
+export type PurchaseType = (typeof purchaseTypeEnum.enumValues)[number];
+export type EstablishmentRow = typeof establishments.$inferSelect;
 export type PurchaseOrderRow = typeof purchaseOrders.$inferSelect;

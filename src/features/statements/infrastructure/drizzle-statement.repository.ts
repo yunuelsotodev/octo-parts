@@ -11,6 +11,19 @@ import type {
   StatementSale,
 } from "../domain/statement.type";
 
+const toDateKey = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const fromDateKey = (value: string): Date | null => {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day, 12, 0, 0, 0);
+};
+
 export const makeDrizzleStatementRepository = (
   db: Db,
 ): StatementRepository =>
@@ -58,8 +71,8 @@ export const makeDrizzleStatementRepository = (
     findPurchases: async (range: StatementRange) => {
       const rows = await db.query.purchaseOrders.findMany({
         where: and(
-          gte(purchaseOrders.createdAt, range.start),
-          lt(purchaseOrders.createdAt, range.end),
+          gte(purchaseOrders.purchaseDate, toDateKey(range.start)),
+          lt(purchaseOrders.purchaseDate, toDateKey(range.end)),
         ),
         with: {
           product: {
@@ -68,7 +81,10 @@ export const makeDrizzleStatementRepository = (
             },
           },
         },
-        orderBy: [desc(purchaseOrders.createdAt)],
+        orderBy: [
+          desc(purchaseOrders.purchaseDate),
+          desc(purchaseOrders.createdAt),
+        ],
       });
 
       return rows.map<StatementPurchase>((row) => {
@@ -83,7 +99,7 @@ export const makeDrizzleStatementRepository = (
           amount: row.amount,
           price: row.price,
           total: Number((row.price * row.amount).toFixed(2)),
-          purchasedAt: row.createdAt ?? null,
+          purchasedAt: fromDateKey(row.purchaseDate) ?? row.createdAt ?? null,
         };
       });
     },
