@@ -67,6 +67,7 @@ export const auth = betterAuth({
       enabled: true,
       trustedProviders: ["google", "facebook"],
       allowDifferentEmails: false,
+      requireLocalEmailVerified: false,
     },
   },
 });
