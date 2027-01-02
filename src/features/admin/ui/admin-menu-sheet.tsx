@@ -54,12 +54,18 @@ function MenuItems({
   );
 }
 
-export function AdminMenuSheet({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
+export function AdminMenuSheet({
+  isAdmin,
+  isSuperAdmin = false,
+}: Readonly<{ isAdmin: boolean; isSuperAdmin?: boolean }>) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
-  const allMenu = [...menu, ...adminMenu];
+  const visibleAdminMenu = adminMenu.filter(
+    (item) => item.url !== "/admin/users" || isSuperAdmin,
+  );
+  const allMenu = [...menu, ...visibleAdminMenu];
   const menuState = resolveTitle(pathname, allMenu);
   const activePosition = menuState?.position;
 
@@ -71,7 +77,7 @@ export function AdminMenuSheet({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Menubar className="h-12 w-full justify-between rounded-none">
+      <Menubar className="z-40 h-12 w-full shrink-0 justify-between rounded-none bg-background">
         <MenubarMenu>
           <SheetTrigger
             render={
@@ -125,7 +131,7 @@ export function AdminMenuSheet({ isAdmin }: Readonly<{ isAdmin: boolean }>) {
             <>
               <span className="h-px w-full bg-gray-300" />
               <MenuItems
-                items={adminMenu}
+                items={visibleAdminMenu}
                 activeName={menuState?.name}
                 onNavigate={() => setOpen(false)}
               />

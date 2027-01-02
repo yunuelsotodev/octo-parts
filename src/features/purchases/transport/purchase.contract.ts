@@ -3,10 +3,14 @@ import { base } from "@/lib/orpc/base";
 import {
   createEstablishmentInputSchema,
   createPurchaseInputSchema,
+  deleteEstablishmentInputSchema,
+  deletePurchaseInputSchema,
   establishmentOutputSchema,
   listPurchasesInputSchema,
   purchaseListOutputSchema,
   purchaseOutputSchema,
+  updateEstablishmentInputSchema,
+  updatePurchaseInputSchema,
 } from "../application/purchase.schema";
 
 export const purchaseContract = {
@@ -30,6 +34,26 @@ export const purchaseContract = {
     .input(createPurchaseInputSchema)
     .output(purchaseOutputSchema),
 
+  update: base
+    .route({
+      method: "POST",
+      path: "/purchases/update",
+      summary: "Actualizar registro de compra o gasto",
+      tags: ["Purchases"],
+    })
+    .input(updatePurchaseInputSchema)
+    .output(purchaseOutputSchema),
+
+  delete: base
+    .route({
+      method: "POST",
+      path: "/purchases/delete",
+      summary: "Eliminar registro de compra o gasto",
+      tags: ["Purchases"],
+    })
+    .input(deletePurchaseInputSchema)
+    .output(z.object({ id: z.string() })),
+
   establishments: base
     .route({
       method: "GET",
@@ -48,4 +72,24 @@ export const purchaseContract = {
     })
     .input(createEstablishmentInputSchema)
     .output(establishmentOutputSchema),
+
+  updateEstablishment: base
+    .route({
+      method: "POST",
+      path: "/purchases/establishments/update",
+      summary: "Actualizar lugar o establecimiento",
+      tags: ["Purchases"],
+    })
+    .input(updateEstablishmentInputSchema)
+    .output(establishmentOutputSchema),
+
+  deleteEstablishment: base
+    .route({
+      method: "POST",
+      path: "/purchases/establishments/delete",
+      summary: "Eliminar lugar o establecimiento",
+      tags: ["Purchases"],
+    })
+    .input(deleteEstablishmentInputSchema)
+    .output(z.object({ id: z.string() })),
 };

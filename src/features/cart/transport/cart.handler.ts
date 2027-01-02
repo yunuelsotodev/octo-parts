@@ -2,6 +2,8 @@ import { implement } from "@orpc/server";
 import { auth } from "@/infrastructure/auth/auth";
 import { db } from "@/infrastructure/persistence/drizzle/client";
 import type { AppContext } from "@/lib/orpc/context";
+import { logSessionActivity } from "@/features/users/application/activity-logger";
+import { formatCurrency } from "@/shared/lib/format-currency";
 import {
   makeAddCartItemUseCase,
   makeDeleteCartUseCase,
@@ -53,9 +55,19 @@ export const listCarts = os.cart.list
 
 export const addCartItem = os.cart.add
   .use(requireAdmin)
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, errors, context }) => {
     try {
-      return await addCartItemUseCase(input);
+      const cart = await addCartItemUseCase(input);
+      const productName =
+        cart.items.find((item) => item.productId === input.productId)
+          ?.productName ?? "Producto";
+      await logSessionActivity(context.headers, {
+        action: "cart.add_item",
+        entityType: "cart",
+        entityId: cart.id,
+        description: `Agregó ${input.amount} × «${productName}» al carrito «${cart.name ?? "Sin nombre"}»`,
+      });
+      return cart;
     } catch (error) {
       if (error instanceof Error && error.message === "PRODUCT_NOT_FOUND") {
         throw errors.NOT_FOUND({
@@ -78,9 +90,16 @@ export const addCartItem = os.cart.add
 
 export const updateCart = os.cart.update
   .use(requireAdmin)
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, errors, context }) => {
     try {
-      return await updateCartUseCase(input);
+      const cart = await updateCartUseCase(input);
+      await logSessionActivity(context.headers, {
+        action: "cart.update",
+        entityType: "cart",
+        entityId: cart.id,
+        description: `Editó el carrito «${cart.name ?? "Sin nombre"}»`,
+      });
+      return cart;
     } catch (error) {
       if (error instanceof Error && error.message === "CART_NOT_FOUND") {
         throw errors.NOT_FOUND({
@@ -115,9 +134,18 @@ export const updateCart = os.cart.update
 
 export const deleteCart = os.cart.delete
   .use(requireAdmin)
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, errors, context }) => {
     try {
-      return await deleteCartUseCase(input);
+      const { items } = await listCartsQuery();
+      const existing = items.find((cart) => cart.id === input.id);
+      const result = await deleteCartUseCase(input);
+      await logSessionActivity(context.headers, {
+        action: "cart.delete",
+        entityType: "cart",
+        entityId: input.id,
+        description: `Eliminó el carrito «${existing?.name ?? input.id}»`,
+      });
+      return result;
     } catch (error) {
       if (error instanceof Error && error.message === "CART_ALREADY_SOLD") {
         throw errors.VALIDATION({
@@ -137,9 +165,16 @@ export const deleteCart = os.cart.delete
 
 export const sellCart = os.cart.sell
   .use(requireAdmin)
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, errors, context }) => {
     try {
-      return await sellCartUseCase(input);
+      const cart = await sellCartUseCase(input);
+      await logSessionActivity(context.headers, {
+        action: "cart.sell",
+        entityType: "cart",
+        entityId: cart.id,
+        description: `Registró la venta del carrito «${cart.name ?? "Sin nombre"}» por ${formatCurrency(cart.total)}`,
+      });
+      return cart;
     } catch (error) {
       if (error instanceof Error && error.message === "CART_ALREADY_SOLD") {
         throw errors.VALIDATION({

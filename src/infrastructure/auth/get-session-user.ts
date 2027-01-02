@@ -8,6 +8,7 @@ export type SessionUser = Readonly<{
   image: string | null;
   phoneNumber: string | null;
   role: "user" | "admin";
+  isSuperAdmin: boolean;
 }>;
 
 export const getSessionUser = async (): Promise<SessionUser | null> => {
@@ -18,6 +19,9 @@ export const getSessionUser = async (): Promise<SessionUser | null> => {
   const role = (session.user as { role?: string }).role;
   const phoneNumber =
     (session.user as { phoneNumber?: string | null }).phoneNumber ?? null;
+  const isSuperAdmin = Boolean(
+    (session.user as { isSuperAdmin?: boolean }).isSuperAdmin,
+  );
 
   return {
     id: session.user.id,
@@ -26,5 +30,6 @@ export const getSessionUser = async (): Promise<SessionUser | null> => {
     image: session.user.image ?? null,
     phoneNumber,
     role: role === "admin" ? "admin" : "user",
+    isSuperAdmin,
   };
 };

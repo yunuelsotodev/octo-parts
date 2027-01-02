@@ -19,7 +19,7 @@ export const makeListProductsQuery =
     const products = await productRepo.findMany({
       ...input,
       page,
-      take: take + 1,
+      take,
     });
     const hasMore = products.length > take;
     const items = hasMore ? products.slice(0, take) : products;

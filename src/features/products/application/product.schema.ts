@@ -108,6 +108,11 @@ export const updateProductInputSchema = productPayloadSchema.extend({
   imageRemoves: z.array(z.string()).default([]),
 });
 
+export const updateProductPriceInputSchema = z.object({
+  id: z.string().min(1),
+  price: z.number().min(0),
+});
+
 export const deleteProductInputSchema = z.object({
   id: z.string().min(1),
 });
@@ -144,4 +149,7 @@ export const productListOutputSchema = z.object({
 export type ListProductsInput = z.infer<typeof listProductsInputSchema>;
 export type CreateProductInput = z.infer<typeof createProductInputSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductInputSchema>;
+export type UpdateProductPriceInput = z.infer<
+  typeof updateProductPriceInputSchema
+>;
 export type DeleteProductInput = z.infer<typeof deleteProductInputSchema>;

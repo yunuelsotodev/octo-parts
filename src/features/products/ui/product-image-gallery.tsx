@@ -27,8 +27,8 @@ export function ProductImageGallery({ images, alt }: Props) {
 
   if (images.length === 0) {
     return (
-      <div className="flex h-50 w-full items-center justify-center rounded-2xl bg-muted text-sm text-muted-foreground">
-        <ImageOff className="mr-2 size-4" />
+      <div className="flex aspect-square w-full items-center justify-center rounded-t-2xl bg-muted text-xs text-muted-foreground">
+        <ImageOff className="mr-1 size-4" />
         Sin imagen
       </div>
     );
@@ -43,16 +43,16 @@ export function ProductImageGallery({ images, alt }: Props) {
           setOpen(true);
         }}
         aria-label={`Ver ${images.length} imagenes de ${alt}`}
-        className="group relative block h-50 w-full cursor-zoom-in overflow-hidden rounded-2xl"
+        className="group relative block aspect-square w-full cursor-zoom-in overflow-hidden rounded-t-2xl"
       >
         <Image
           src={images[0].url}
           alt={alt}
           fill
-          sizes="(max-width: 768px) 100vw, 400px"
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className="object-cover transition-transform duration-300 group-hover:scale-105"
         />
-        <span className="absolute right-2 bottom-2 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white">
+        <span className="absolute right-1.5 bottom-1.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
           {images.length} foto{images.length !== 1 ? "s" : ""}
         </span>
       </button>

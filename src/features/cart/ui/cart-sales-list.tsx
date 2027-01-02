@@ -372,20 +372,44 @@ export function CartSalesList({
   );
 
   const filteredCarts = useMemo(() => {
-    const term = normalizeText(search);
+    const terms = normalizeText(search)
+      .split(/\s+/)
+      .map((term) =>
+        term.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""),
+      )
+      .filter(Boolean);
+
+    const productsById = new Map(
+      products.map((product) => [product.id, product]),
+    );
 
     const filtered =
-      term === ""
+      terms.length === 0
         ? visibleCarts
         : visibleCarts.filter((cart) => {
-            if (normalizeText(cartName(cart)).includes(term)) return true;
-            return cart.items.some((item) =>
-              normalizeText(item.productName).includes(term),
+            const searchable = [normalizeText(cartName(cart))];
+
+            for (const item of cart.items) {
+              searchable.push(normalizeText(item.productName));
+              const product = productsById.get(item.productId);
+              if (!product) continue;
+
+              searchable.push(
+                normalizeText(product.brand ?? ""),
+                normalizeText(product.model ?? ""),
+                normalizeText(product.year ? String(product.year) : ""),
+                normalizeText(product.code ?? ""),
+                normalizeText(product.description ?? ""),
+              );
+            }
+
+            return terms.every((term) =>
+              searchable.some((field) => field.includes(term)),
             );
           });
 
     return sortCarts(filtered, sort);
-  }, [visibleCarts, search, sort]);
+  }, [visibleCarts, search, sort, products]);
 
   const hasActiveFilters =
     search.trim() !== "" || statusFilter !== "no_vendido" || sort !== null;

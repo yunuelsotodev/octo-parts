@@ -7,6 +7,7 @@ import {
   productListOutputSchema,
   productOutputSchema,
   updateProductInputSchema,
+  updateProductPriceInputSchema,
 } from "../application/product.schema";
 
 export const productContract = {
@@ -38,6 +39,16 @@ export const productContract = {
       tags: ["Products"],
     })
     .input(updateProductInputSchema)
+    .output(productOutputSchema),
+
+  updatePrice: base
+    .route({
+      method: "POST",
+      path: "/products/update-price",
+      summary: "Actualizar precio de producto",
+      tags: ["Products"],
+    })
+    .input(updateProductPriceInputSchema)
     .output(productOutputSchema),
 
   delete: base

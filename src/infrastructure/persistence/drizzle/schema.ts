@@ -5,6 +5,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -42,11 +43,57 @@ export const users = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
     role: roleEnum("role").notNull().default("user"),
+    isSuperAdmin: boolean("isSuperAdmin").notNull().default(false),
+    twoFactorEnabled: boolean("twoFactorEnabled").notNull().default(false),
     banned: boolean("banned").notNull().default(false),
     banReason: text("banReason"),
     banExpires: timestamp("banExpires", { precision: 3, mode: "date" }),
   },
   (table) => [uniqueIndex("user_email_key").on(table.email)],
+);
+
+export const twoFactorAuth = pgTable(
+  "twoFactor",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    secret: text("secret").notNull(),
+    backupCodes: text("backupCodes").notNull(),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failedVerificationCount").default(0),
+    lockedUntil: timestamp("lockedUntil", { precision: 3, mode: "date" }),
+  },
+  (table) => [index("twoFactor_userId_idx").on(table.userId)],
+);
+
+export const activityLogs = pgTable(
+  "ActivityLog",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    userId: text("userId").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorName: text("actorName"),
+    actorEmail: text("actorEmail"),
+    action: text("action").notNull(),
+    entityType: text("entityType").notNull(),
+    entityId: text("entityId"),
+    description: text("description").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("ActivityLog_createdAt_idx").on(table.createdAt),
+    index("ActivityLog_userId_idx").on(table.userId),
+  ],
 );
 
 export const sessions = pgTable(
@@ -174,6 +221,44 @@ export const products = pgTable(
   (table) => [uniqueIndex("Product_slug_key").on(table.slug)],
 );
 
+export const establishments = pgTable("Establishment", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  name: text("name").notNull(),
+  address: text("address"),
+  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const purchaseOrders = pgTable("PurchaseOrder", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => nanoid()),
+  type: purchaseTypeEnum("type").notNull().default("producto"),
+  price: doublePrecision("price").notNull(),
+  salePrice: doublePrecision("salePrice"),
+  previousProductPrice: doublePrecision("previousProductPrice"),
+  createdProduct: boolean("createdProduct").notNull().default(false),
+  amount: integer("amount").notNull(),
+  description: text("description"),
+  purchaseDate: date("purchaseDate", { mode: "string" })
+    .notNull()
+    .default(sql`CURRENT_DATE`),
+  placeId: text("placeId").references(() => establishments.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+  productId: text("productId").references(() => products.id, {
+    onDelete: "set null",
+  }),
+});
+
 export const images = pgTable(
   "Image",
   {
@@ -187,8 +272,49 @@ export const images = pgTable(
     productId: text("productId")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
+    purchaseOrderId: text("purchaseOrderId").references(
+      () => purchaseOrders.id,
+      { onDelete: "cascade" },
+    ),
   },
-  (table) => [index("Image_productId_idx").on(table.productId)],
+  (table) => [
+    index("Image_productId_idx").on(table.productId),
+    index("Image_purchaseOrderId_idx").on(table.purchaseOrderId),
+  ],
+);
+
+export const purchaseImageRemovals = pgTable(
+  "PurchaseImageRemoval",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => nanoid()),
+    purchaseOrderId: text("purchaseOrderId")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    imageId: text("imageId").notNull(),
+    shortName: text("shortName").notNull(),
+    fullName: text("fullName").notNull(),
+    extension: text("extension").notNull(),
+    url: text("url").notNull(),
+    productId: text("productId")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    originalPurchaseOrderId: text("originalPurchaseOrderId").references(
+      () => purchaseOrders.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
+  },
+  (table) => [
+    index("PurchaseImageRemoval_purchaseOrderId_idx").on(
+      table.purchaseOrderId,
+    ),
+    uniqueIndex("PurchaseImageRemoval_purchaseOrderId_imageId_key").on(
+      table.purchaseOrderId,
+      table.imageId,
+    ),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -236,42 +362,6 @@ export const productCarts = pgTable(
     index("ProductCart_cartId_idx").on(table.cartId),
   ],
 );
-
-export const establishments = pgTable("Establishment", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => nanoid()),
-  name: text("name").notNull(),
-  address: text("address"),
-  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
-  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
-
-export const purchaseOrders = pgTable("PurchaseOrder", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => nanoid()),
-  type: purchaseTypeEnum("type").notNull().default("producto"),
-  price: doublePrecision("price").notNull(),
-  salePrice: doublePrecision("salePrice"),
-  amount: integer("amount").notNull(),
-  description: text("description"),
-  purchaseDate: date("purchaseDate", { mode: "string" })
-    .notNull()
-    .default(sql`CURRENT_DATE`),
-  placeId: text("placeId").references(() => establishments.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("createdAt", { precision: 3, mode: "date" }).defaultNow(),
-  updatedAt: timestamp("updatedAt", { precision: 3, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-  productId: text("productId").references(() => products.id, {
-    onDelete: "set null",
-  }),
-});
 
 /* ------------------------------------------------------------------ */
 /* Relations (drizzle query API)                                      */

@@ -47,7 +47,7 @@ export function ProductList({ products, brands, models, years }: Props) {
 
   return (
     <>
-      <div className="flex flex-col items-start justify-center gap-2">
+      <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-3 xl:grid-cols-4">
         {products.map((product) => (
           <ProductCard
             product={product}
@@ -84,6 +84,8 @@ export function ProductList({ products, brands, models, years }: Props) {
       <SheetCustom
         title="Selecciona carrito y agrega"
         side="bottom"
+        initialFocus={false}
+        contentClassName="max-h-[90dvh]"
         body={
           <AddProductCart
             key={selectedId ?? "cart"}

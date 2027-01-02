@@ -3,6 +3,10 @@ import { base } from "@/lib/orpc/base";
 import {
   createBrandInputSchema,
   createModelInputSchema,
+  deleteBrandInputSchema,
+  deleteModelInputSchema,
+  updateBrandInputSchema,
+  updateModelInputSchema,
 } from "../application/catalog.schema";
 
 const modelOutputSchema = z.object({
@@ -46,6 +50,26 @@ export const catalogContract = {
     .input(createBrandInputSchema)
     .output(brandOutputSchema),
 
+  updateBrand: base
+    .route({
+      method: "POST",
+      path: "/catalog/brands/update",
+      summary: "Editar marca del catalogo",
+      tags: ["Catalog"],
+    })
+    .input(updateBrandInputSchema)
+    .output(brandOutputSchema),
+
+  deleteBrand: base
+    .route({
+      method: "POST",
+      path: "/catalog/brands/delete",
+      summary: "Eliminar marca del catalogo",
+      tags: ["Catalog"],
+    })
+    .input(deleteBrandInputSchema)
+    .output(z.object({ id: z.string() })),
+
   createModel: base
     .route({
       method: "POST",
@@ -60,4 +84,29 @@ export const catalogContract = {
         model: modelOutputSchema,
       }),
     ),
+
+  updateModel: base
+    .route({
+      method: "POST",
+      path: "/catalog/models/update",
+      summary: "Editar modelo del catalogo",
+      tags: ["Catalog"],
+    })
+    .input(updateModelInputSchema)
+    .output(
+      z.object({
+        brand: brandOutputSchema,
+        model: modelOutputSchema,
+      }),
+    ),
+
+  deleteModel: base
+    .route({
+      method: "POST",
+      path: "/catalog/models/delete",
+      summary: "Eliminar modelo del catalogo",
+      tags: ["Catalog"],
+    })
+    .input(deleteModelInputSchema)
+    .output(z.object({ id: z.string() })),
 };

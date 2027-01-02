@@ -18,76 +18,89 @@ function ProductCard({
   onOpenSheetBottom,
 }: Props) {
   return (
-    <div className="h-auto w-full rounded-2xl p-2 shadow-[3px_3px_4px_1px] shadow-gray-300">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-[3px_3px_4px_1px] shadow-gray-300">
       <ProductImageGallery images={product.images} alt={product.name} />
 
-      <div className="mt-2" onClick={() => onOpen?.(product.id)}>
-        <div className="flex flex-row justify-between">
-          <h4 className="text-2xl">{product.name}</h4>
-          <h4 className="text-2xl text-green-700">
-            {formatCurrency(product.price)}
-          </h4>
-        </div>
-        <ul className="ml-6 list-disc">
+      <div className="flex flex-1 flex-col p-2" onClick={() => onOpen?.(product.id)}>
+        <h4 className="line-clamp-2 text-sm font-semibold leading-tight">
+          {product.name}
+        </h4>
+        <h4 className="mt-1 text-lg font-bold leading-none text-green-700">
+          {formatCurrency(product.price)}
+        </h4>
+        <ul className="mt-1.5 flex flex-col gap-0.5 text-[11px] leading-tight text-muted-foreground">
           {product.brand ? (
             <li>
-              <strong>Marca: </strong> <span>{product.brand}</span>
+              <span className="font-semibold text-foreground">Marca: </span>
+              {product.brand}
             </li>
           ) : null}
           {product.model ? (
             <li>
-              <strong>Modelo: </strong> <span>{product.model}</span>
+              <span className="font-semibold text-foreground">Modelo: </span>
+              {product.model}
             </li>
           ) : null}
           {product.year ? (
             <li>
-              <strong>Año: </strong> <span>{product.year}</span>
+              <span className="font-semibold text-foreground">Año: </span>
+              {product.year}
             </li>
           ) : null}
           {product.description ? (
-            <li>
-              <strong>Descripción: </strong> <span>{product.description}</span>
+            <li className="line-clamp-2">
+              <span className="font-semibold text-foreground">
+                Descripción:{" "}
+              </span>
+              {product.description}
             </li>
           ) : null}
           {product.code ? (
-            <li>
-              <strong>Numero de parte: </strong> <span>{product.code}</span>
+            <li className="truncate">
+              <span className="font-semibold text-foreground">
+                Numero de parte:{" "}
+              </span>
+              {product.code}
             </li>
           ) : null}
           <li>
-            <strong>Disponibles: </strong>{" "}
-            <strong className={product.stock > 0 ? "text-blue-500" : "text-red-500"}>
+            <span className="font-semibold text-foreground">Disponibles: </span>
+            <strong
+              className={
+                product.stock > 0 ? "text-blue-500" : "text-red-500"
+              }
+            >
               {product.stock}
             </strong>
           </li>
         </ul>
       </div>
 
-      <div className="flex flex-row items-center justify-between p-2 pb-0">
+      <div className="mt-auto flex items-center justify-between gap-1 px-1.5 pb-1.5">
         <button
           type="button"
-          className="flex flex-row items-center justify-center text-blue-400"
+          className="flex min-w-0 items-center gap-0.5 text-[11px] text-blue-400"
           onClick={() => onOpenSheet?.(product.id)}
         >
-          Ver otros precios
-          <ChevronDown className="size-4" />
+          <span className="truncate">Ver otros precios</span>
+          <ChevronDown className="size-3.5 shrink-0" />
         </button>
-        <div className="flex flex-row items-center gap-2">
+        <div className="flex shrink-0 items-center">
           <button
             type="button"
             aria-label="Compartir producto"
-            className="rounded-full p-2 transition-all duration-100 active:bg-blue-300 active:text-amber-50"
+            className="rounded-full p-1 transition-all duration-100 active:bg-blue-300 active:text-amber-50"
           >
-            <SquareArrowOutUpRight className="size-6" />
+            <SquareArrowOutUpRight className="size-4" />
           </button>
           <button
             type="button"
             aria-label="Agregar al carrito"
-            className="rounded-full p-2 transition-all duration-100 active:bg-blue-300 active:text-amber-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full p-1 transition-all duration-100 active:bg-blue-300 active:text-amber-50 disabled:cursor-not-allowed disabled:opacity-40"
             onClick={() => onOpenSheetBottom?.(product.id)}
             disabled={product.stock <= 0}
           >
-            <ShoppingCart className="size-6" />
+            <ShoppingCart className="size-4" />
           </button>
         </div>
       </div>

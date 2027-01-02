@@ -28,7 +28,7 @@ export default function RootLayout({
       lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full">
+      <body className="h-dvh overflow-hidden">
         <Providers>{children}</Providers>
         <Toaster />
       </body>

@@ -4,6 +4,7 @@ import { productContract } from "@/features/products/transport/product.contract"
 import { purchaseContract } from "@/features/purchases/transport/purchase.contract";
 import { scraperContract } from "@/features/scraper/transport/scraper.contract";
 import { statementContract } from "@/features/statements/transport/statement.contract";
+import { userAdminContract } from "@/features/users/transport/user-admin.contract";
 
 export const appContract = {
   products: productContract,
@@ -12,4 +13,5 @@ export const appContract = {
   purchases: purchaseContract,
   scraper: scraperContract,
   statements: statementContract,
+  users: userAdminContract,
 };

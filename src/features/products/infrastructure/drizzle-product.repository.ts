@@ -6,9 +6,11 @@ import {
   gte,
   ilike,
   inArray,
+  like,
   lte,
   or,
   sql,
+  type AnyColumn,
   type SQL,
 } from "drizzle-orm";
 import type { Db } from "@/infrastructure/persistence/drizzle/client";
@@ -33,26 +35,36 @@ const buildConditions = ({ filters }: ProductListParams): SQL[] => {
   const search = filters.search.trim();
 
   if (search !== "") {
-    const terms = search.split(/\s+/).filter(Boolean);
+    const terms = search
+      .split(/\s+/)
+      .map((term) =>
+        term
+          .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+          .toLocaleLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, ""),
+      )
+      .filter(Boolean);
+
+    const normalizedText = (column: AnyColumn) =>
+      sql<string>`translate(lower(coalesce(${column}, '')), 'áéíóúüñ', 'aeiouun')`;
 
     const searchConditions = terms.map((term) => {
-      const searchYear = Number.parseInt(term, 10);
-      const parts: SQL[] = [
-        ilike(products.name, `%${term}%`),
-        ilike(products.code, `%${term}%`),
-        ilike(products.description, `%${term}%`),
-        ilike(products.model, `%${term}%`),
-        ilike(products.brand, `%${term}%`),
-      ];
+      const pattern = `%${term}%`;
 
-      if (!Number.isNaN(searchYear)) {
-        parts.push(eq(products.year, searchYear));
-      }
-
-      return or(...parts)!;
+      return or(
+        like(normalizedText(products.name), pattern),
+        like(normalizedText(products.code), pattern),
+        like(normalizedText(products.description), pattern),
+        like(normalizedText(products.model), pattern),
+        like(normalizedText(products.brand), pattern),
+        like(sql<string>`coalesce(cast(${products.year} as text), '')`, pattern),
+      )!;
     });
 
-    conditions.push(and(...searchConditions)!);
+    if (searchConditions.length > 0) {
+      conditions.push(and(...searchConditions)!);
+    }
   }
 
   if (filters.years.length > 0) {
@@ -119,7 +131,7 @@ export const makeDrizzleProductRepository = (
           desc(products.createdAt),
           desc(products.id),
         ],
-        limit: take,
+        limit: take + 1,
         offset: (page - 1) * take,
       });
 
@@ -171,6 +183,7 @@ export const makeDrizzleProductRepository = (
         images: data.images.map((image) => ({
           ...image,
           productId: row.id,
+          purchaseOrderId: null,
         })),
       });
     },

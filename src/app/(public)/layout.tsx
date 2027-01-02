@@ -1,5 +1,9 @@
 export default function PublicLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  return <div className="flex min-h-svh flex-col">{children}</div>;
+  return (
+    <div className="flex h-full flex-col overflow-y-auto">
+      {children}
+    </div>
+  );
 }

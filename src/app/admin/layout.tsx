@@ -16,8 +16,8 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background">
-      <AdminMenuSheet isAdmin />
+    <div className="fixed inset-x-0 top-0 flex h-dvh flex-col overflow-hidden bg-background">
+      <AdminMenuSheet isAdmin isSuperAdmin={user.isSuperAdmin} />
       {children}
     </div>
   );

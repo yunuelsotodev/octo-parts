@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -12,8 +13,11 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/shared/ui/sheet";
+import { Button } from "@/shared/ui/button";
 import type { ProductDto } from "@/features/products/application/product.dto";
 import { orpc } from "@/lib/orpc/client";
+import { getErrorMessage } from "@/shared/lib/error-message";
+import { formatCurrency } from "@/shared/lib/format-currency";
 import { getTerms } from "../application/search-terms";
 import type { ProductScrapp } from "../domain/product-scrapp.type";
 import { useScrapStore } from "../store/scrap.store";
@@ -34,6 +38,39 @@ type FetchedProducts = Readonly<{
   products: readonly ProductScrapp[];
 }>;
 
+const parseScrapPrice = (value: string | null): number | null => {
+  if (!value) return null;
+
+  let cleaned = value.replace(/[^\d.,]/g, "").trim();
+  if (!cleaned) return null;
+
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    const lastComma = cleaned.lastIndexOf(",");
+    const lastDot = cleaned.lastIndexOf(".");
+    cleaned =
+      lastComma > lastDot
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+  } else if (cleaned.includes(",")) {
+    const lastComma = cleaned.lastIndexOf(",");
+    const decimals = cleaned.length - lastComma - 1;
+    cleaned =
+      decimals > 0 && decimals <= 2
+        ? cleaned.replace(",", ".")
+        : cleaned.replace(/,/g, "");
+  } else if (cleaned.includes(".")) {
+    const parts = cleaned.split(".");
+    if (parts.length > 2) {
+      cleaned = parts.join("");
+    }
+  }
+
+  cleaned = cleaned.replace(/[.,]+$/, "");
+  const parsed = Number(cleaned);
+
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+};
+
 export function PriceSheet({
   openButton,
   title,
@@ -42,6 +79,7 @@ export function PriceSheet({
   open = false,
   onOpenChange,
 }: Props) {
+  const queryClient = useQueryClient();
   const [fetched, setFetched] = useState<FetchedProducts | null>(null);
   const addScrapProduct = useScrapStore((state) => state.addProductScrapp);
   const cached = useScrapStore((state) =>
@@ -50,6 +88,23 @@ export function PriceSheet({
 
   const searchMutation = useMutation(orpc.scraper.search.mutationOptions());
   const searchAsync = searchMutation.mutateAsync;
+
+  const updatePriceMutation = useMutation(
+    orpc.products.updatePrice.mutationOptions({
+      onSuccess: (_product, variables) => {
+        toast.success(
+          `Precio actualizado a ${formatCurrency(variables.price)}.`,
+          { position: "top-center", richColors: true },
+        );
+        queryClient.invalidateQueries();
+      },
+      onError: (error) =>
+        toast.error(getErrorMessage(error), {
+          position: "top-center",
+          richColors: true,
+        }),
+    }),
+  );
 
   const productId = product?.id;
   // Cache freshness is intentionally time-based; recompute on each open/render.
@@ -166,8 +221,17 @@ export function PriceSheet({
             Los siguientes resultados son de <strong>Amazon</strong>
           </h2>
 
-          <div className="h-[55vh] overflow-y-scroll sm:h-[74vh]">
+          <div className="h-[55vh] overflow-x-hidden overflow-y-auto sm:h-[74vh]">
             <div className="flex flex-col gap-2">
+              {product ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">
+                    Precio actual del producto
+                  </span>
+                  <strong>{formatCurrency(product.price)}</strong>
+                </div>
+              ) : null}
+
               {loading ? (
                 <div className="flex flex-col gap-2">
                   {Array.from({ length: 10 }, (_, index) => (
@@ -178,34 +242,69 @@ export function PriceSheet({
                   ))}
                 </div>
               ) : (
-                productsScrapp.map((scrap, index) => (
-                  <div
-                    key={`${scrap.title?.trim()}-${index}`}
-                    className="flex max-h-max min-h-20 w-full flex-col gap-1 border-b"
-                  >
-                    <div className="grid grid-cols-[30%_68%] items-center gap-1">
-                      {scrap.image ? (
-                        <Image
-                          width={1000}
-                          height={1000}
-                          unoptimized
-                          className="h-20 w-20 object-cover"
-                          src={scrap.image}
-                          alt={scrap.title ?? ""}
-                        />
-                      ) : null}
-                      <a
-                        href={scrap.url ?? ""}
-                        className="text-wrap"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {scrap.title?.trim()}
-                      </a>
+                productsScrapp.map((scrap, index) => {
+                  const parsedPrice = parseScrapPrice(scrap.price);
+                  const isCurrentPrice =
+                    product !== null &&
+                    parsedPrice !== null &&
+                    Math.abs(product.price - parsedPrice) < 0.005;
+
+                  return (
+                    <div
+                      key={`${scrap.title?.trim()}-${index}`}
+                      className="flex max-h-max min-h-20 w-full flex-col gap-1 border-b pb-2"
+                    >
+                      <div className="grid grid-cols-[30%_68%] items-center gap-1">
+                        {scrap.image ? (
+                          <Image
+                            width={1000}
+                            height={1000}
+                            unoptimized
+                            className="h-20 w-20 object-cover"
+                            src={scrap.image}
+                            alt={scrap.title ?? ""}
+                          />
+                        ) : null}
+                        <a
+                          href={scrap.url ?? ""}
+                          className="text-wrap"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {scrap.title?.trim()}
+                        </a>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="min-w-0 break-words">
+                          Precio normal: ${scrap.price}
+                        </strong>
+                        {product && parsedPrice !== null ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="shrink-0"
+                            disabled={
+                              updatePriceMutation.isPending || isCurrentPrice
+                            }
+                            aria-label={`Establecer precio del producto en ${formatCurrency(parsedPrice)}`}
+                            onClick={() =>
+                              updatePriceMutation.mutate({
+                                id: product.id,
+                                price: parsedPrice,
+                              })
+                            }
+                          >
+                            <Check />
+                            {isCurrentPrice
+                              ? "Precio actual"
+                              : "Usar este precio"}
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
-                    <strong>Precio normal: ${scrap.price}</strong>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

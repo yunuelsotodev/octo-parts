@@ -10,5 +10,9 @@ export default async function AuthLayout({
     redirect("/admin");
   }
 
-  return <div className="layout-auth min-h-svh">{children}</div>;
+  return (
+    <div className="layout-auth h-full overflow-y-auto">
+      {children}
+    </div>
+  );
 }

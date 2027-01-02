@@ -11,7 +11,6 @@ export default async function PurchaseOrdersRoute() {
   const queryClient = getQueryClient();
 
   await Promise.all([
-    prefetch(orpcServer.purchases.list.queryOptions({ input: {} })),
     prefetch(orpcServer.purchases.establishments.queryOptions()),
     prefetch(
       orpcServer.products.list.queryOptions({

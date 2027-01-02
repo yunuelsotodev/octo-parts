@@ -50,6 +50,15 @@ export const makeDrizzleCatalogRepository = (
       return rows.map(toModel);
     },
 
+    findBrandById: async (id: string): Promise<BrandWithModels | null> => {
+      const row = await db.query.brands.findFirst({
+        where: eq(brands.id, id),
+        with: { models: true },
+      });
+
+      return row ? toBrandWithModels(row) : null;
+    },
+
     findBrandByName: async (name: string): Promise<BrandWithModels | null> => {
       const row = await db.query.brands.findFirst({
         where: eq(sql`lower(${brands.name})`, normalize(name)),
@@ -66,6 +75,44 @@ export const makeDrizzleCatalogRepository = (
         .returning();
 
       return { id: row.id, name: row.name, models: [] };
+    },
+
+    updateBrand: async (
+      id: string,
+      name: string,
+    ): Promise<BrandWithModels> => {
+      const [row] = await db
+        .update(brands)
+        .set({ name: name.trim() })
+        .where(eq(brands.id, id))
+        .returning({ id: brands.id, name: brands.name });
+
+      if (!row) {
+        throw new Error("BRAND_NOT_FOUND");
+      }
+
+      const updated = await db.query.brands.findFirst({
+        where: eq(brands.id, id),
+        with: { models: true },
+      });
+
+      return updated
+        ? toBrandWithModels(updated)
+        : { id: row.id, name: row.name, models: [] };
+    },
+
+    deleteBrand: async (id: string): Promise<void> => {
+      await db.transaction(async (tx) => {
+        await tx.delete(models).where(eq(models.brandId, id));
+        const deleted = await tx
+          .delete(brands)
+          .where(eq(brands.id, id))
+          .returning({ id: brands.id });
+
+        if (deleted.length === 0) {
+          throw new Error("BRAND_NOT_FOUND");
+        }
+      });
     },
 
     findModelByNameAndBrand: async (
@@ -89,5 +136,34 @@ export const makeDrizzleCatalogRepository = (
         .returning();
 
       return toModel(row);
+    },
+
+    updateModel: async (
+      id: string,
+      name: string,
+      brandId: string,
+    ): Promise<Model> => {
+      const [row] = await db
+        .update(models)
+        .set({ name: name.trim(), brandId })
+        .where(eq(models.id, id))
+        .returning();
+
+      if (!row) {
+        throw new Error("MODEL_NOT_FOUND");
+      }
+
+      return toModel(row);
+    },
+
+    deleteModel: async (id: string): Promise<void> => {
+      const deleted = await db
+        .delete(models)
+        .where(eq(models.id, id))
+        .returning({ id: models.id });
+
+      if (deleted.length === 0) {
+        throw new Error("MODEL_NOT_FOUND");
+      }
     },
   });

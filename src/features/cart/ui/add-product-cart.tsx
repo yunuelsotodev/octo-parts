@@ -132,125 +132,171 @@ export function AddProductCart({ product, onAdded }: Props) {
 
   return (
     <form
-      className="flex flex-col gap-4 p-2 pb-20"
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={handleSubmit(onSubmit)}
     >
       {product ? (
         <>
-          {imageUrl ? (
-            <div>
-              <Image
-                src={imageUrl}
-                alt={product.name}
-                width={480}
-                height={320}
-                className="h-48 w-full rounded-xl object-cover"
-              />
-            </div>
-          ) : null}
-
-          <Controller
-            name="cartname"
-            control={control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="cartname">Nombre del carrito</FieldLabel>
-                <CustomCombobox
-                  list={list}
-                  value={field.value}
-                  onChange={(value) => {
-                    field.onChange(value);
-                    setSelectedCartName(value);
-                  }}
-                  invalid={fieldState.invalid}
-                  placeholder="Nombre"
-                  allowCustomValue
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            {imageUrl ? (
+              <div>
+                <Image
+                  src={imageUrl}
+                  alt={product.name}
+                  width={480}
+                  height={320}
+                  className="h-48 w-full rounded-xl object-cover"
                 />
-                {fieldState.error ? (
-                  <FieldError>*{fieldState.error.message}</FieldError>
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-col gap-2">
+              <h2 className="text-lg font-semibold leading-tight">
+                {product.name}
+              </h2>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border border-border bg-muted/30 p-3 text-sm">
+                {product.brand ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Marca</dt>
+                    <dd className="font-medium">{product.brand}</dd>
+                  </div>
                 ) : null}
-              </Field>
-            )}
-          />
+                {product.model ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Modelo</dt>
+                    <dd className="font-medium">{product.model}</dd>
+                  </div>
+                ) : null}
+                {product.year ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Año</dt>
+                    <dd className="font-medium">{product.year}</dd>
+                  </div>
+                ) : null}
+                {product.code ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      Número de parte
+                    </dt>
+                    <dd className="font-medium">{product.code}</dd>
+                  </div>
+                ) : null}
+                {product.description ? (
+                  <div className="col-span-2">
+                    <dt className="text-xs text-muted-foreground">
+                      Descripción
+                    </dt>
+                    <dd>{product.description}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
+          </div>
 
-          <Field
-            data-invalid={errors.amount ? true : undefined}
-            className="flex flex-row gap-2"
-          >
-            <Button
-              variant="default"
-              className="flex-1"
-              type="button"
-              onClick={() =>
-                setValue("amount", Math.max(1, currentAmount - 1), {
-                  shouldValidate: true,
-                  shouldDirty: true,
-                })
-              }
-              disabled={isPending || availableToAdd < 1 || currentAmount <= 1}
-            >
-              -
-            </Button>
-            <Input
-              type="number"
-              id="amount"
-              {...register("amount", { valueAsNumber: true })}
-              aria-invalid={errors.amount ? true : undefined}
-              className="flex-3 text-center"
-              min={1}
-              max={Math.max(1, availableToAdd)}
-              disabled={isPending || availableToAdd < 1}
+          <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-popover px-2 pt-3 pb-4">
+            <Controller
+              name="cartname"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="cartname">Nombre del carrito</FieldLabel>
+                  <CustomCombobox
+                    list={list}
+                    value={field.value}
+                    onChange={(value) => {
+                      field.onChange(value);
+                      setSelectedCartName(value);
+                    }}
+                    invalid={fieldState.invalid}
+                    placeholder="Nombre"
+                    allowCustomValue
+                  />
+                  {fieldState.error ? (
+                    <FieldError>*{fieldState.error.message}</FieldError>
+                  ) : null}
+                </Field>
+              )}
             />
-            <Button
-              variant="default"
-              className="flex-1"
-              type="button"
-              onClick={() =>
-                setValue(
-                  "amount",
-                  Math.min(availableToAdd, currentAmount + 1),
-                  { shouldValidate: true, shouldDirty: true },
-                )
-              }
-              disabled={
-                isPending ||
-                availableToAdd < 1 ||
-                currentAmount >= availableToAdd
-              }
-            >
-              +
-            </Button>
-          </Field>
-          {stock <= 0 ? (
-            <FieldError>*Este producto no tiene stock disponible.</FieldError>
-          ) : availableToAdd <= 0 ? (
-            <FieldError>
-              *Ya agregaste todo el stock disponible en este carrito.
-            </FieldError>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Stock disponible: {stock}. Puedes agregar hasta {availableToAdd} a
-              este carrito.
-            </p>
-          )}
-          {errors.amount ? (
-            <FieldError>*{errors.amount.message}</FieldError>
-          ) : null}
 
-          <Button
-            type="submit"
-            variant="success"
-            disabled={isPending || availableToAdd < 1}
-          >
-            {isPending ? (
-              <>
-                <Spinner />
-                Agregando articulo
-              </>
+            <Field
+              data-invalid={errors.amount ? true : undefined}
+              className="flex flex-row gap-2"
+            >
+              <Button
+                variant="default"
+                className="flex-1"
+                type="button"
+                onClick={() =>
+                  setValue("amount", Math.max(1, currentAmount - 1), {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
+                }
+                disabled={isPending || availableToAdd < 1 || currentAmount <= 1}
+              >
+                -
+              </Button>
+              <Input
+                type="number"
+                id="amount"
+                {...register("amount", { valueAsNumber: true })}
+                aria-invalid={errors.amount ? true : undefined}
+                className="flex-3 text-center"
+                min={1}
+                max={Math.max(1, availableToAdd)}
+                disabled={isPending || availableToAdd < 1}
+              />
+              <Button
+                variant="default"
+                className="flex-1"
+                type="button"
+                onClick={() =>
+                  setValue(
+                    "amount",
+                    Math.min(availableToAdd, currentAmount + 1),
+                    { shouldValidate: true, shouldDirty: true },
+                  )
+                }
+                disabled={
+                  isPending ||
+                  availableToAdd < 1 ||
+                  currentAmount >= availableToAdd
+                }
+              >
+                +
+              </Button>
+            </Field>
+            {stock <= 0 ? (
+              <FieldError>*Este producto no tiene stock disponible.</FieldError>
+            ) : availableToAdd <= 0 ? (
+              <FieldError>
+                *Ya agregaste todo el stock disponible en este carrito.
+              </FieldError>
             ) : (
-              "Agregar articulo"
+              <p className="text-xs text-muted-foreground">
+                Stock disponible: {stock}. Puedes agregar hasta{" "}
+                {availableToAdd} a este carrito.
+              </p>
             )}
-          </Button>
+            {errors.amount ? (
+              <FieldError>*{errors.amount.message}</FieldError>
+            ) : null}
+
+            <Button
+              type="submit"
+              variant="success"
+              disabled={isPending || availableToAdd < 1}
+            >
+              {isPending ? (
+                <>
+                  <Spinner />
+                  Agregando articulo
+                </>
+              ) : (
+                "Agregar articulo"
+              )}
+            </Button>
+          </div>
         </>
       ) : null}
     </form>

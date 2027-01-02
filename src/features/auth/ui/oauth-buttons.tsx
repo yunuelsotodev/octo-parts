@@ -7,16 +7,20 @@ import { FacebookIcon, GoogleIcon } from "@/shared/ui/brand-icons";
 
 export const OAuthButtons = () => {
   const onGoogleLogin = async () => {
+    const origin = window.location.origin;
     await authClient.signIn.social({
       provider: "google",
-      callbackURL: `${window.location.origin}/admin`,
+      callbackURL: `${origin}/admin`,
+      errorCallbackURL: `${origin}/login`,
     });
   };
 
   const onFacebookLogin = async () => {
+    const origin = window.location.origin;
     await authClient.signIn.social({
       provider: "facebook",
-      callbackURL: `${window.location.origin}/admin`,
+      callbackURL: `${origin}/admin`,
+      errorCallbackURL: `${origin}/login`,
     });
   };
 

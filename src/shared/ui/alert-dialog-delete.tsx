@@ -19,10 +19,11 @@ interface Props {
   title: string,
   body: string,
   onDelete?: (id: string) => void,
-  id?: string
+  id?: string,
+  confirmLabel?: string
 }
 
-export function AlertDialogDelete({button, title, body, onDelete, id} : Props) {
+export function AlertDialogDelete({button, title, body, onDelete, id, confirmLabel = "Eliminar"} : Props) {
   return (
     <AlertDialog>
       <AlertDialogTrigger
@@ -40,7 +41,7 @@ export function AlertDialogDelete({button, title, body, onDelete, id} : Props) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel variant="outline">Cancelar</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => onDelete?.(id!)}>Eliminar</AlertDialogAction>
+          <AlertDialogAction variant="destructive" onClick={() => onDelete?.(id!)}>{confirmLabel}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

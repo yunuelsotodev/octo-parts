@@ -138,7 +138,7 @@ export function ProductsPage({ filters }: Readonly<{ filters: ProductFiltersType
       </section>
 
       <section
-        className={`min-h-0 flex-1 overflow-y-scroll px-2 transition-opacity ${
+        className={`min-h-0 flex-1 overflow-y-auto px-2 transition-opacity ${
           isPending ? "opacity-60" : "opacity-100"
         }`}
         aria-busy={isPending}

@@ -1,36 +1,86 @@
 "use client";
 
-import {
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { nanoid } from "nanoid";
 import { Controller, useForm } from "react-hook-form";
-import { Package, Plus } from "lucide-react";
+import { Package } from "lucide-react";
 import { toast } from "sonner";
 import { orpc } from "@/lib/orpc/client";
+import { fileToBase64 } from "@/shared/lib/file-to-base64";
 import { formatCurrency } from "@/shared/lib/format-currency";
 import { Button } from "@/shared/ui/button";
-import { CustomSelect } from "@/shared/ui/custom-select";
-import { EasyDatePicker } from "@/shared/ui/easy-date-picker";
+import { CustomCombobox } from "@/shared/ui/custom-combobox";
+import {
+  CustomEmptyFile,
+  type ExistingImage,
+} from "@/shared/ui/custom-empty-file";
+import { DialogClose } from "@/shared/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
 import type { ProductDto } from "@/features/products/application/product.dto";
-import type { Establishment, PurchaseType } from "../domain/purchase.type";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  MAX_FILE_SIZE,
+} from "@/features/products/application/product.schema";
+import type {
+  Establishment,
+  PurchaseRecord,
+  PurchaseType,
+} from "../domain/purchase.type";
 import {
   purchaseFormSchema,
   type PurchaseFormType,
 } from "../application/purchase.schema";
 
+type AcceptedMime = (typeof ACCEPTED_IMAGE_TYPES)[number];
+
+type NewImage = Readonly<{
+  id: string;
+  file: File;
+}>;
+
+type NewProductDraft = Readonly<{
+  name: string;
+  brand: string;
+  model: string;
+  year: string;
+  code: string;
+  description: string;
+}>;
+
+const NEW_PRODUCT_VALUE = "__new_product__";
+
+const emptyNewProductDraft: NewProductDraft = {
+  name: "",
+  brand: "",
+  model: "",
+  year: "",
+  code: "",
+  description: "",
+};
+
+const formatProductLabel = (product: ProductDto): string => {
+  const details = [product.brand, product.model, product.year]
+    .filter((value) => value !== null && value !== "")
+    .join(" · ");
+
+  return details ? `${product.name} · ${details}` : product.name;
+};
+
 interface Props {
+  purchase?: PurchaseRecord;
   products: readonly ProductDto[];
   establishments: readonly Establishment[];
   onSuccess?: () => void;
 }
 
+const toastOptions = { position: "top-center", richColors: true } as const;
+
 export function PurchaseForm({
+  purchase,
   products,
   establishments,
   onSuccess,
@@ -39,26 +89,30 @@ export function PurchaseForm({
   const [establishmentsState, setEstablishmentsState] = useState<
     Establishment[]
   >(() => [...establishments]);
-  const [showPlacePanel, setShowPlacePanel] = useState(false);
-  const [newPlaceName, setNewPlaceName] = useState("");
-  const [newPlaceAddress, setNewPlaceAddress] = useState("");
-  const [isSavingPlace, setIsSavingPlace] = useState(false);
+  const [newImages, setNewImages] = useState<NewImage[]>([]);
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
+  const [isCreatingProduct, setIsCreatingProduct] = useState(false);
+  const [newProductDraft, setNewProductDraft] = useState<NewProductDraft>(() => ({
+    ...emptyNewProductDraft,
+  }));
+
+  const handleMutationSuccess = (message: string) => {
+    toast.success(message, toastOptions);
+    queryClient.invalidateQueries();
+    onSuccess?.();
+  };
 
   const createPurchaseMutation = useMutation(
     orpc.purchases.create.mutationOptions({
-      onSuccess: () => {
-        toast.success("Registro guardado.", {
-          position: "top-center",
-          richColors: true,
-        });
-        queryClient.invalidateQueries();
-        onSuccess?.();
-      },
-      onError: (error) =>
-        toast.error(error.message, {
-          position: "top-center",
-          richColors: true,
-        }),
+      onSuccess: () => handleMutationSuccess("Registro guardado."),
+      onError: (error) => toast.error(error.message, toastOptions),
+    }),
+  );
+
+  const updatePurchaseMutation = useMutation(
+    orpc.purchases.update.mutationOptions({
+      onSuccess: () => handleMutationSuccess("Registro actualizado."),
+      onError: (error) => toast.error(error.message, toastOptions),
     }),
   );
 
@@ -76,14 +130,14 @@ export function PurchaseForm({
   } = useForm<PurchaseFormType>({
     resolver: zodResolver(purchaseFormSchema),
     defaultValues: {
-      type: "producto",
-      purchaseDate: "",
-      placeId: "",
-      productId: "",
-      amount: 1,
-      price: 0,
-      salePrice: 0,
-      description: "",
+      type: purchase?.type ?? "producto",
+      purchaseDate: purchase?.purchaseDate ?? "",
+      placeId: purchase?.placeId ?? "",
+      productId: purchase?.productId ?? "",
+      amount: purchase?.amount ?? 1,
+      price: purchase?.price ?? 0,
+      salePrice: purchase?.salePrice ?? 0,
+      description: purchase?.description ?? "",
     },
   });
 
@@ -93,16 +147,31 @@ export function PurchaseForm({
   const price = watch("price");
   const selectedProduct = products.find((product) => product.id === productId);
 
+  const existImages = useMemo<ExistingImage[]>(() => {
+    if (type !== "producto" || !selectedProduct) return [];
+
+    return selectedProduct.images
+      .filter((image) => !removedImageIds.includes(image.id))
+      .map((image) => ({ id: image.id, url: image.url }));
+  }, [removedImageIds, selectedProduct, type]);
+
   const productOptions = [
-    { value: "", label: "Seleccionar producto" },
     ...products.map((product) => ({
       value: product.id,
-      label: product.name,
+      label: formatProductLabel(product),
     })),
+    ...(isCreatingProduct
+      ? [
+          {
+            value: NEW_PRODUCT_VALUE,
+            label: newProductDraft.name.trim() || "Nuevo producto",
+          },
+        ]
+      : []),
   ];
 
   const placeOptions = [
-    { value: "none", label: "Sin lugar" },
+    { value: "__none__", label: "Sin lugar" },
     ...establishmentsState.map((place) => ({
       value: place.id,
       label: place.address ? `${place.name} - ${place.address}` : place.name,
@@ -128,42 +197,73 @@ export function PurchaseForm({
     setValue("price", 0);
     setValue("salePrice", 0);
     setValue("description", "");
+    setNewImages([]);
+    setRemovedImageIds([]);
+    setIsCreatingProduct(false);
+    setNewProductDraft({ ...emptyNewProductDraft });
   };
 
-  const handlePlacePanelKeyDown = (
-    event: KeyboardEvent<HTMLDivElement>,
+  const updateNewProductDraft = (
+    field: keyof NewProductDraft,
+    value: string,
   ) => {
-    if (event.target instanceof HTMLInputElement && event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      void handleSavePlace();
-      return;
-    }
+    setNewProductDraft((prev) => ({ ...prev, [field]: value }));
+  };
 
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      setShowPlacePanel(false);
+  const handleStartNewProduct = (
+    typedValue: string,
+    onChangeProduct: (value: string) => void,
+  ) => {
+    setNewProductDraft({
+      ...emptyNewProductDraft,
+      name: typedValue.trim(),
+    });
+    setIsCreatingProduct(true);
+    setNewImages([]);
+    setRemovedImageIds([]);
+    setValue("salePrice", 0, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    onChangeProduct(NEW_PRODUCT_VALUE);
+  };
+
+  const cancelNewProduct = () => {
+    setIsCreatingProduct(false);
+    setNewProductDraft({ ...emptyNewProductDraft });
+    setNewImages([]);
+    setRemovedImageIds([]);
+    setValue("productId", "", {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  };
+
+  const handleSelectExistingProduct = (value: string) => {
+    if (isCreatingProduct) {
+      setIsCreatingProduct(false);
+      setNewProductDraft({ ...emptyNewProductDraft });
+    }
+    setNewImages([]);
+    setRemovedImageIds([]);
+    const product = products.find((item) => item.id === value);
+    if (product) {
+      setValue("salePrice", product.price, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
     }
   };
 
-  const handleSavePlace = async () => {
-    const name = newPlaceName.trim();
+  const handleAddPlace = async (typedName: string) => {
+    const name = typedName.trim();
 
-    if (!name) {
-      toast.error("Escribe el nombre del lugar.", {
-        position: "top-center",
-        richColors: true,
-      });
-      return;
-    }
-
-    setIsSavingPlace(true);
+    if (!name) return;
 
     try {
       const place = await createEstablishmentMutation.mutateAsync({
         name,
-        address: newPlaceAddress.trim(),
+        address: "",
       });
 
       setEstablishmentsState((prev) => {
@@ -176,53 +276,178 @@ export function PurchaseForm({
         shouldValidate: true,
         shouldDirty: true,
       });
-      setNewPlaceName("");
-      setNewPlaceAddress("");
-      setShowPlacePanel(false);
       queryClient.invalidateQueries();
-      toast.success(`Lugar "${place.name}" listo.`, {
-        position: "top-center",
-        richColors: true,
-      });
+      toast.success(`Lugar "${place.name}" agregado.`, toastOptions);
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
           : "No se pudo guardar el lugar.",
-        { position: "top-center", richColors: true },
+        toastOptions,
       );
-    } finally {
-      setIsSavingPlace(false);
     }
   };
 
-  const onSubmit = (values: PurchaseFormType) => {
-    const placeId = values.placeId.trim() || null;
+  const addFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
 
-    if (values.type === "producto") {
-      createPurchaseMutation.mutate({
-        type: "producto",
-        productId: values.productId,
-        amount: values.amount,
-        price: values.price,
-        salePrice: values.salePrice,
-        description: values.description.trim(),
-        purchaseDate: values.purchaseDate,
-        placeId,
-      });
+    const available = 5 - newImages.length - existImages.length;
+
+    if (available <= 0) {
+      toast.error(
+        "Solo puedes tener hasta 5 imagenes por producto.",
+        toastOptions,
+      );
       return;
     }
 
-    createPurchaseMutation.mutate({
-      type: "gasto",
-      description: values.description.trim(),
-      price: values.price,
-      purchaseDate: values.purchaseDate,
-      placeId,
-    });
+    const validFiles: File[] = [];
+
+    for (const file of Array.from(list)) {
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type as AcceptedMime)) {
+        toast.error(
+          `${file.name}: formato no permitido (usa JPG, PNG o WebP).`,
+          toastOptions,
+        );
+        continue;
+      }
+
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error(`${file.name}: supera el limite de 5 MB.`, toastOptions);
+        continue;
+      }
+
+      validFiles.push(file);
+    }
+
+    if (validFiles.length > available) {
+      toast.error(
+        "Solo puedes tener hasta 5 imagenes por producto.",
+        toastOptions,
+      );
+    }
+
+    const nextImages = validFiles.slice(0, available).map((file) => ({
+      id: nanoid(),
+      file,
+    }));
+
+    if (nextImages.length > 0) {
+      setNewImages((prev) => [...prev, ...nextImages]);
+    }
   };
 
-  const isPending = isSubmitting || createPurchaseMutation.isPending;
+  const removeNewImage = (index?: number | number[]) => {
+    if (typeof index !== "number") return;
+    setNewImages((prev) => prev.filter((_, itemIndex) => itemIndex !== index));
+  };
+
+  const handleRemoveImage = (imageId: string) => {
+    setRemovedImageIds((prev) =>
+      prev.includes(imageId) ? prev : [...prev, imageId],
+    );
+  };
+
+  const onSubmit = async (values: PurchaseFormType) => {
+    const placeId = values.placeId.trim() || null;
+
+    try {
+      if (values.type === "producto") {
+        let newProductPayload: {
+          name: string;
+          brand: string;
+          model: string;
+          year: number | null;
+          description: string;
+          code: string;
+        } | null = null;
+
+        if (isCreatingProduct) {
+          const name = newProductDraft.name.trim();
+
+          if (!name) {
+            toast.error("Escribe el nombre del producto.", toastOptions);
+            return;
+          }
+
+          const yearText = newProductDraft.year.trim();
+          let year: number | null = null;
+
+          if (yearText !== "") {
+            const parsedYear = Number(yearText);
+
+            if (!Number.isInteger(parsedYear)) {
+              toast.error("Escribe un año válido.", toastOptions);
+              return;
+            }
+
+            year = parsedYear;
+          }
+
+          newProductPayload = {
+            name,
+            brand: newProductDraft.brand.trim(),
+            model: newProductDraft.model.trim(),
+            year,
+            description: newProductDraft.description.trim(),
+            code: newProductDraft.code.trim(),
+          };
+        }
+
+        const images = await Promise.all(
+          newImages.map(async ({ id, file }) => ({
+            id,
+            fileName: file.name,
+            mimeType: file.type as AcceptedMime,
+            base64: await fileToBase64(file),
+          })),
+        );
+
+        const payload = {
+          type: "producto" as const,
+          productId: newProductPayload ? "" : values.productId,
+          newProduct: newProductPayload,
+          amount: values.amount,
+          price: values.price,
+          salePrice: values.salePrice,
+          description: values.description.trim(),
+          purchaseDate: values.purchaseDate,
+          placeId,
+          images,
+          imageRemoves: newProductPayload ? [] : removedImageIds,
+        };
+
+        if (purchase) {
+          updatePurchaseMutation.mutate({ ...payload, id: purchase.id });
+        } else {
+          createPurchaseMutation.mutate(payload);
+        }
+        return;
+      }
+
+      const expensePayload = {
+        type: "gasto" as const,
+        description: values.description.trim(),
+        price: values.price,
+        purchaseDate: values.purchaseDate,
+        placeId,
+      };
+
+      if (purchase) {
+        updatePurchaseMutation.mutate({ ...expensePayload, id: purchase.id });
+      } else {
+        createPurchaseMutation.mutate(expensePayload);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("No se pudieron procesar las imagenes.", toastOptions);
+    }
+  };
+
+  const isPending =
+    isSubmitting ||
+    createPurchaseMutation.isPending ||
+    updatePurchaseMutation.isPending;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} method="POST">
@@ -266,12 +491,13 @@ export function PurchaseForm({
                 <FieldLabel htmlFor="purchase-date">
                   Fecha de compra
                 </FieldLabel>
-                <EasyDatePicker
+                <Input
                   id="purchase-date"
+                  type="date"
                   value={field.value}
-                  onChange={field.onChange}
-                  placeholder="Toca para elegir la fecha"
-                  invalid={fieldState.invalid}
+                  onChange={(event) => field.onChange(event.target.value)}
+                  aria-invalid={fieldState.invalid || undefined}
+                  className="h-11 text-base"
                 />
                 {fieldState.error ? (
                   <FieldError>*{fieldState.error.message}</FieldError>
@@ -288,96 +514,24 @@ export function PurchaseForm({
                 <FieldLabel htmlFor="purchase-place">
                   Lugar / establecimiento
                 </FieldLabel>
-                <CustomSelect
-                  options={placeOptions}
-                  title="Lugares"
-                  value={field.value || "none"}
+                <CustomCombobox
+                  list={placeOptions}
+                  value={field.value || "__none__"}
                   onChange={(value) =>
-                    field.onChange(value === "none" ? "" : value)
+                    field.onChange(value === "__none__" ? "" : value)
                   }
                   invalid={fieldState.invalid}
+                  placeholder="Buscar o agregar lugar"
+                  addAction={{
+                    label: "+ Agregar lugar",
+                    onSelect: (typedValue) => {
+                      void handleAddPlace(typedValue);
+                    },
+                  }}
                 />
-
-                <div className="flex flex-col gap-2">
-                  {!showPlacePanel ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="w-fit px-2 text-muted-foreground"
-                      onClick={() => setShowPlacePanel(true)}
-                    >
-                      <Plus />
-                      Agregar lugar
-                    </Button>
-                  ) : (
-                    <div
-                      className="flex flex-col gap-2 rounded-md border border-input p-2"
-                      onKeyDown={handlePlacePanelKeyDown}
-                    >
-                      <Field>
-                        <FieldLabel htmlFor="new-place-name">
-                          Nombre del lugar
-                        </FieldLabel>
-                        <Input
-                          id="new-place-name"
-                          placeholder="Ej. Ferretería El Tornillo"
-                          value={newPlaceName}
-                          onChange={(event) =>
-                            setNewPlaceName(event.target.value)
-                          }
-                          disabled={isSavingPlace}
-                          autoFocus
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="new-place-address">
-                          Dirección (opcional)
-                        </FieldLabel>
-                        <Input
-                          id="new-place-address"
-                          placeholder="Ej. Av. Juárez 123"
-                          value={newPlaceAddress}
-                          onChange={(event) =>
-                            setNewPlaceAddress(event.target.value)
-                          }
-                          disabled={isSavingPlace}
-                        />
-                      </Field>
-                      <div className="flex flex-row justify-end gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            if (isSavingPlace) return;
-                            setShowPlacePanel(false);
-                            setNewPlaceName("");
-                            setNewPlaceAddress("");
-                          }}
-                          disabled={isSavingPlace}
-                        >
-                          Cancelar
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => void handleSavePlace()}
-                          disabled={isSavingPlace || !newPlaceName.trim()}
-                        >
-                          {isSavingPlace ? (
-                            <>
-                              <Spinner />
-                              Guardando
-                            </>
-                          ) : (
-                            "Guardar lugar"
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {fieldState.error ? (
+                  <FieldError>*{fieldState.error.message}</FieldError>
+                ) : null}
               </Field>
             )}
           />
@@ -392,23 +546,23 @@ export function PurchaseForm({
                     <FieldLabel htmlFor="purchase-product">
                       Producto
                     </FieldLabel>
-                    <CustomSelect
-                      options={productOptions}
-                      title="Productos"
-                      value={field.value}
+                    <CustomCombobox
+                      list={productOptions}
+                      value={isCreatingProduct ? NEW_PRODUCT_VALUE : field.value}
                       onChange={(value) => {
+                        if (value === NEW_PRODUCT_VALUE) return;
                         field.onChange(value);
-                        const product = products.find(
-                          (item) => item.id === value,
-                        );
-                        if (product) {
-                          setValue("salePrice", product.price, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          });
-                        }
+                        handleSelectExistingProduct(value);
                       }}
                       invalid={fieldState.invalid}
+                      placeholder="Buscar o agregar producto"
+                      addActionAlwaysVisible
+                      addAction={{
+                        label: "+ Agregar producto",
+                        onSelect: (typedValue) => {
+                          handleStartNewProduct(typedValue, field.onChange);
+                        },
+                      }}
                     />
                     {selectedProduct ? (
                       <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -417,12 +571,188 @@ export function PurchaseForm({
                         actual: {formatCurrency(selectedProduct.price)}
                       </p>
                     ) : null}
+                    {isCreatingProduct ? (
+                      <div className="flex flex-col gap-3 rounded-md border border-input p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm font-medium">
+                              Nuevo producto
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              El precio de venta, la cantidad y las imágenes se
+                              toman de este formulario.
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={cancelNewProduct}
+                          >
+                            Quitar
+                          </Button>
+                        </div>
+
+                        <Field>
+                          <FieldLabel htmlFor="new-product-name">
+                            Nombre
+                          </FieldLabel>
+                          <Input
+                            id="new-product-name"
+                            placeholder="Ej. Calabera"
+                            value={newProductDraft.name}
+                            onChange={(event) =>
+                              updateNewProductDraft("name", event.target.value)
+                            }
+                          />
+                        </Field>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <Field>
+                            <FieldLabel htmlFor="new-product-brand">
+                              Marca
+                            </FieldLabel>
+                            <Input
+                              id="new-product-brand"
+                              placeholder="Ej. Dodge"
+                              value={newProductDraft.brand}
+                              onChange={(event) =>
+                                updateNewProductDraft(
+                                  "brand",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="new-product-model">
+                              Modelo
+                            </FieldLabel>
+                            <Input
+                              id="new-product-model"
+                              placeholder="Ej. Attitude"
+                              value={newProductDraft.model}
+                              onChange={(event) =>
+                                updateNewProductDraft(
+                                  "model",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </Field>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <Field>
+                            <FieldLabel htmlFor="new-product-year">
+                              Año (opcional)
+                            </FieldLabel>
+                            <Input
+                              id="new-product-year"
+                              type="number"
+                              min={1900}
+                              max={2100}
+                              step={1}
+                              placeholder="2020"
+                              value={newProductDraft.year}
+                              onChange={(event) =>
+                                updateNewProductDraft(
+                                  "year",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="new-product-code">
+                              Número de parte (opcional)
+                            </FieldLabel>
+                            <Input
+                              id="new-product-code"
+                              placeholder="Ej. 12345"
+                              value={newProductDraft.code}
+                              onChange={(event) =>
+                                updateNewProductDraft(
+                                  "code",
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </Field>
+                        </div>
+
+                        <Field>
+                          <FieldLabel htmlFor="new-product-description">
+                            Descripción del producto (opcional)
+                          </FieldLabel>
+                          <Input
+                            id="new-product-description"
+                            placeholder="Ej. Lateral izquierdo"
+                            value={newProductDraft.description}
+                            onChange={(event) =>
+                              updateNewProductDraft(
+                                "description",
+                                event.target.value,
+                              )
+                            }
+                          />
+                        </Field>
+                      </div>
+                    ) : null}
                     {fieldState.error ? (
                       <FieldError>*{fieldState.error.message}</FieldError>
                     ) : null}
                   </Field>
                 )}
               />
+
+              <Field>
+                <FieldLabel>Imagenes del producto</FieldLabel>
+                <CustomEmptyFile
+                  fields={newImages.map((image) => ({
+                    fieldKey: image.id,
+                    id: image.id,
+                    file: image.file,
+                  }))}
+                  existFields={existImages}
+                  removeImage={removeNewImage}
+                  handleRemoveImage={handleRemoveImage}
+                  error={false}
+                  inputFile={
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      aria-label="Subir imagenes del producto"
+                      className="absolute h-8 w-30 cursor-pointer opacity-0"
+                      onChange={(event) => {
+                        addFiles(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  }
+                  capture={
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      aria-label="Tomar foto del producto"
+                      className="absolute h-8 w-30 cursor-pointer opacity-0"
+                      onChange={(event) => {
+                        addFiles(event.target.files);
+                        event.target.value = "";
+                      }}
+                    />
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  {isCreatingProduct
+                    ? "Las imágenes se guardarán en el nuevo producto."
+                    : selectedProduct
+                      ? "Puedes agregar hasta 5 imagenes o eliminar las existentes; se guardaran en el producto."
+                      : "Selecciona o agrega un producto para ver y editar sus imagenes."}
+                </p>
+              </Field>
 
               <div className="grid grid-cols-2 gap-2">
                 <Field data-invalid={errors.amount ? true : undefined}>
@@ -539,8 +869,8 @@ export function PurchaseForm({
         </FieldGroup>
       </div>
 
-      <div className="mt-4 flex justify-end">
-        <Button type="submit" disabled={isPending}>
+      <div className="mt-4 flex flex-col gap-2">
+        <Button type="submit" className="w-full" disabled={isPending}>
           {isPending ? (
             <>
               <Spinner />
@@ -550,6 +880,18 @@ export function PurchaseForm({
             "Guardar registro"
           )}
         </Button>
+        <DialogClose
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={isPending}
+            >
+              Cancelar
+            </Button>
+          }
+        />
       </div>
     </form>
   );
