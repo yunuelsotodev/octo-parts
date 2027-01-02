@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796833839304,
+      "tag": "0000_classy_monster_badoon",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798608800016,
+      "tag": "0001_add_cart_status_and_user_phone",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798737624225,
+      "tag": "0002_add_purchase_records_and_establishments",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798745137357,
+      "tag": "0003_sparkling_namora",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798868246090,
+      "tag": "0004_parched_clint_barton",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,44 +1,24 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "../globals.css";
 import { redirect } from "next/navigation";
-import { getUser } from "@/utils/getUserServe";
-import { Toaster } from "@/components/ui/sonner";
-import { SheetCustom } from "@/components/ui/sheetCustom";
+import { getSessionUser } from "@/infrastructure/auth/get-session-user";
+import { AdminMenuSheet } from "@/features/admin/ui/admin-menu-sheet";
 
-const geistSans = Geist({
-    variable: "--font-geist-sans",
-    subsets: ["latin"],
-});
+export default async function AdminLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  const user = await getSessionUser();
 
-const geistMono = Geist_Mono({
-    variable: "--font-geist-mono",
-    subsets: ["latin"],
-});
+  if (!user) {
+    redirect("/login");
+  }
 
-export const metadata: Metadata = {
-    title: "Octo parts",
-    description: "Octo parts point of sale and admin panel",
-};
+  if (user.role !== "admin") {
+    redirect("/");
+  }
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-
-    const user = await getUser();
-
-    if (!user) {
-        redirect('/login');
-    }
-
-    return (
-        <html
-            lang="en"
-            className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-        >
-            <body className="min-h-full flex flex-col bg-background">
-                <SheetCustom/>
-                {children}
-                <Toaster />
-            </body>
-        </html>
-    );
+  return (
+    <div className="fixed inset-x-0 top-0 flex h-dvh flex-col overflow-hidden bg-background">
+      <AdminMenuSheet isAdmin isSuperAdmin={user.isSuperAdmin} />
+      {children}
+    </div>
+  );
 }
